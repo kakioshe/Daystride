@@ -27,3 +27,20 @@ test("planned outlines use structured targets only and disappear at Brisbane mid
  assert.deepEqual(plannedCoverage(rows,date,new Date("2028-02-29T14:00Z")),{targets:new Set(),unknown:false});
  assert.equal(plannedCoverage(rows,date,new Date("2028-02-28T00:00Z")).targets.size,2);
 });
+
+import {exerciseGroups,exerciseTime} from "../lib/training.ts";
+const log=(id,details={},value=null)=>({id,kind:"workout",date:"2028-03-01",details,value,updated:"2028-03-01T14:00Z"});
+test("Training prefers actual time, estimates across midnight, ignores edit timestamps",()=>{
+ const loggedAt="2028-02-29T14:05:00Z";
+ assert.equal(exerciseTime(log("a",{loggedAt,startTime:"09:30"},20)).label,"09:30");
+ assert.equal(exerciseTime(log("b",{loggedAt},10)).label,"≈ 2028-02-29 · 23:55");
+ assert.equal(exerciseTime(log("c",{loggedAt,estimated:true},10)).label,"Logged 00:05");
+ for(const details of [{},{loggedAt,loggedAtSource:"Existing database save times"},{loggedAt:"2028-03-01T10:00"},{startTime:"06:00",startTimeSource:"planned"}])
+  assert.equal(exerciseTime(log("d",details)).label,"Time unknown");
+});
+test("linked exercises stay together, ties are stable and duplicates appear once",()=>{
+ const session=ids=>({kind:"plan",title:"Session",details:{status:"completed",workoutIds:ids}});
+ const rows=[log("x"),log("a",{startTime:"08:00"}),log("b",{startTime:"07:00"}),log("c",{startTime:"07:00"}),log("x"),log("y")];
+ const groups=exerciseGroups(rows,[session(["b","a","b"]),session(["a","missing"])]);
+ assert.deepEqual(groups.map(g=>g.rows.map(r=>r.id)),[["b","a"],["c"],["x"],["y"]]);
+});
