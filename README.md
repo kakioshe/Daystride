@@ -169,3 +169,4 @@ Planned mobility exercises have independent, expandable How to do it guides for 
 Planned goblet squats, flat dumbbell presses and bench-supported dumbbell rows include inline poses and links to the corresponding ACE exercise guide.
 The dumbbell Romanian deadlift guide requires a dumbbell-specific name. Plain plank shows the forearm variation. Other deadlift and plank variants remain unmatched.
 The 13 static guides share lib/technique.ts. A plan or exercise row can reference exerciseId. Otherwise exact normalized names and aliases resolve at display time. Catalogue muscles and equipment describe exercises only and never change logged activity.
+equipmentMatch reads one location’s equipment_inventory profile. Missing means absent from that list, unknown means no usable inventory, and conditional requires verification. Optional items never block a match.
