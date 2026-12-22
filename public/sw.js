@@ -12,3 +12,25 @@ self.addEventListener("fetch", event => {
     {status:503, headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}}
   )));
 });
+
+// Only accept a day link derived from our own validated payload, never arbitrary URLs.
+self.addEventListener("push", event => {
+  let message={};
+  try{message=event.data?.json()??{}}catch{}
+  const date=typeof message.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(message.date)?message.date:null;
+  const title=typeof message.title==="string"?message.title:"Daystride";
+  const body=typeof message.body==="string"?message.body:"You have an upcoming activity.";
+  event.waitUntil(self.registration.showNotification(title,{body,icon:"/icon-192.png",badge:"/icon-192.png",tag:typeof message.tag==="string"?message.tag:undefined,data:{date}}));
+});
+self.addEventListener("notificationclick", event=>{
+  event.notification.close();
+  const date=event.notification.data?.date;
+  const url=new URL("/",self.location.origin);
+  if(typeof date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(date)){url.searchParams.set("view","timeline");url.searchParams.set("date",date)}
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    const same=windows.find(client=>new URL(client.url).origin===self.location.origin&&new URL(client.url).pathname==="/");
+    if(same){try{const navigated=await same.navigate(url.href);if(navigated){await navigated.focus();return}}catch{}}
+    await self.clients.openWindow(url.href);
+  })());
+});
