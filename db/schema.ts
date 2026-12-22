@@ -11,3 +11,24 @@ export const records = sqliteTable("records", {
 export const siteMigration = sqliteTable("site_migration", {
  id:text("id").primaryKey(), completed:text("completed").notNull(), record_count:real("record_count").notNull(),
 });
+
+// Notification data is separate from fitness records and migrations are additive.
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: text("id").primaryKey(),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  owner: text("owner").notNull(),
+  updated: text("updated").notNull(),
+});
+export const pushDeliveries = sqliteTable("push_deliveries", {
+  id: text("id").primaryKey(),
+  subscriptionId: text("subscription_id").notNull(),
+  scheduledAt: text("scheduled_at").notNull(),
+  status: text("status").notNull(),
+  updated: text("updated").notNull(),
+});
+export const pushSettings = sqliteTable("push_settings", {
+  id: text("id").primaryKey(),
+  value: text("value").notNull(),
+});
