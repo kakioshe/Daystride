@@ -6,6 +6,7 @@ import type {RecordItem} from "../lib/fitness";
 import {actualTime,mealTimelineTime,mealTimeLabel,loggedLabel,recordedTime} from "../lib/meal-time";
 import {recordFacts,recordTitle,noteLines,timelineSummary,additionalNotes} from "../lib/record-display";
 import {weightSeries} from "../lib/weight-progress";
+import {mealFibre} from "../lib/meal-fibre";
 import MuscleMap from "./muscle-map";
 import Technique from "./technique";
 import {InstallPanel,useDaystridePwa} from "./pwa";
@@ -70,15 +71,16 @@ const displayNumber=(v:number)=>Number(v.toFixed(1)).toLocaleString("en-AU");
 function MealRow({r}:{r:RecordItem}){
  const [open,setOpen]=useState(false);
  const d=r.details;const planned=r.kind==="plan";
- const nutrition=[["Energy",r.value,"kcal"],["Protein",numberOrNull(d.proteinG),"g"],["Fibre",numberOrNull(d.fibreG??d.fiberG),"g"],["Carbohydrates",numberOrNull(d.carbsG??d.carbohydratesG),"g"],["Fat",numberOrNull(d.fatG),"g"],["Sugar",numberOrNull(d.sugarG),"g"],["Sodium",numberOrNull(d.sodiumMg),"mg"]];
+ const nutrition=[["Energy",r.value,"kcal"],["Protein",numberOrNull(d.proteinG),"g"],["Fibre",mealFibre(d),"g"],["Carbohydrates",numberOrNull(d.carbsG??d.carbohydratesG),"g"],["Fat",numberOrNull(d.fatG),"g"],["Sugar",numberOrNull(d.sugarG),"g"],["Sodium",numberOrNull(d.sodiumMg),"mg"]];
  const notes=noteLines(d.notes);
  const stamp=recordedTime(r), mealClock=stamp?.time??actualTime(r), eaten=actualTime(r);
  const name=typeof d.shortTitle==="string"&&d.shortTitle.trim()?d.shortTitle:r.title;
  return <article className={"meal-entry "+(!planned?"meal-chronological ":"")+(open?"expanded":"")}><button className="meal-toggle" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><>{planned?<span className="logicon plan"><CalendarDays size={19}/></span>:<><span className="timeline-time meal-clock" aria-label={stamp?"Recorded at "+stamp.time:mealClock?"Eaten at "+mealClock:"Time unknown"}><strong>{mealClock?(stamp?"":d.timeApproximate?"~":"")+mealClock:"—"}</strong>{stamp&&stamp.date!==r.date&&<small>{fmt(stamp.date)}</small>}{!mealClock&&<small>No time</small>}</span><span className="timeline-dot meal-dot" aria-hidden="true"/></>}</><span className="meal-summary"><strong className={open?"full":"short"}>{name}</strong><span className="meal-meta">{planned&&timeOf(r)&&<span>{timeLabel(r)}</span>}{!open&&!planned&&r.value!=null&&<span>{d.estimated?"~":""}{displayNumber(r.value)} kcal</span>}{!open&&!planned&&numberOrNull(d.proteinG)!=null&&<span>{displayNumber(d.proteinG)} g protein</span>}{planned&&<span>{d.status==="completed"?"Completed":d.status==="suggested"?"Suggested":"Planned"}</span>}{!planned&&r.value==null&&<span>Nutrition not logged</span>}</span>{!open&&planned&&notes.length>0&&<span className="meal-plan-preview">{notes[0]}</span>}</span><ChevronDown className="meal-chevron" size={20}/></button>{open&&<div className="meal-detail">{name!==r.title&&<p className="meal-fullname">{r.title}</p>}{!planned&&<>{stamp&&eaten&&(stamp.time!==eaten||stamp.date!==r.date)&&<p className="meal-eaten-time">Eaten {timeLabel(r)}</p>}<div className="meal-detail-head"><h3>Nutrition</h3>{d.estimated&&<span className="status">Estimated</span>}</div><dl className="nutrient-list">{nutrition.slice(0,5).concat(nutrition.slice(5).filter(x=>x[1]!==null)).map(([label,value,unit])=><div key={String(label)}><dt>{label}</dt><dd>{value===null?"Not logged":displayNumber(value as number)+" "+unit}</dd></div>)}</dl></>}{notes.length>0&&<><h3>{planned?"Meal details":"Ingredients & notes"}</h3><ul className="meal-notes">{notes.map((note:string,i:number)=><li key={i}>{note}</li>)}</ul></>}{d.coffeeGroundsG!=null&&<div className="meal-extra">Coffee grounds: {d.coffeeGroundsG} g</div>}{d.containerCapacityMl!=null&&<div className="meal-extra">Container capacity: {d.containerCapacityMl} mL (not necessarily consumed)</div>}</div>}</article>
 }
 function FoodDiary({meals,plans}:{meals:RecordItem[],plans:RecordItem[]}){
- const sum=(key:string)=>meals.reduce((n,r)=>n+(key==="energy"?r.value??0:numberOrNull(r.details[key])??0),0);
- const count=(key:string)=>meals.filter(r=>key==="energy"?r.value!=null:numberOrNull(r.details[key])!=null).length;
+ const amount=(r:RecordItem,key:string)=>key==="energy"?r.value:key==="fibreG"?mealFibre(r.details):numberOrNull(r.details[key]);
+ const sum=(key:string)=>meals.reduce((n,r)=>n+(amount(r,key)??0),0);
+ const count=(key:string)=>meals.filter(r=>amount(r,key)!=null).length;
  const pending=plans.filter(p=>p.details.status!=="completed"||!meals.some(m=>p.details.mealId===m.id||p.details.actualMealId===m.id||(typeof p.details.notes==="string"&&p.details.notes.includes(m.id))));
  return <><section className="panel food-summary-panel"><h2>Food diary</h2><div className="food-totals">{[["energy","Energy","kcal"],["proteinG","Protein","g"],["fibreG","Fibre","g"]].map(([k,label,unit])=><div key={k}><small>{label}</small><strong>{count(k)?displayNumber(sum(k)):"—"} <span>{unit}</span></strong><small>{count(k)?count(k)<meals.length?"Partial":"Estimate":"Not logged"}</small></div>)}</div></section><section className="panel meal-panel"><div className="panelhead"><h2>Meals eaten</h2><span className="subtle">{meals.length} entries</span></div>{meals.length?meals.map(r=><MealRow key={r.id} r={r}/>):<p className="empty">No meals logged.</p>}</section><section className="panel meal-panel"><h2>Meal plan</h2>{pending.length?pending.map(r=><MealRow key={r.id} r={r}/>):<p className="empty">No meals planned.</p>}</section></>
 }
