@@ -26,7 +26,11 @@ export async function saveRecord(input:any){const r=validate(input);
  }
  await db().prepare("INSERT INTO records (id,date,kind,title,value,details,updated) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date=excluded.date,kind=excluded.kind,title=excluded.title,value=excluded.value,details=excluded.details,updated=excluded.updated").bind(r.id,r.date,r.kind,r.title,r.value,JSON.stringify(r.details),r.updated).run();return r}
 export async function removeRecord(id:string){if(!id)throw Error("id required");await db().prepare("DELETE FROM records WHERE id=?").bind(id).run();return {deleted:id}}
-export async function restoreRecords(items:any[]){if(!Array.isArray(items)||items.length>5000)throw Error("Provide up to 5000 records");const rows=items.map(validate);for(let i=0;i<rows.length;i+=50){await db().batch(rows.slice(i,i+50).map(r=>db().prepare("INSERT INTO records(id,date,kind,title,value,details,updated) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date=excluded.date,kind=excluded.kind,title=excluded.title,value=excluded.value,details=excluded.details,updated=excluded.updated").bind(r.id,r.date,r.kind,r.title,r.value,JSON.stringify(r.details),r.updated)))}return {count:rows.length}}
+export async function restoreRecords(items:any[]){
+ if(!Array.isArray(items)||items.length>5000)throw Error("Provide up to 5000 records");
+ const rows=items.map(validate);
+ if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate backup IDs");
+ for(let i=0;i<rows.length;i+=50){await db().batch(rows.slice(i,i+50).map(r=>db().prepare("INSERT INTO records(id,date,kind,title,value,details,updated) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date=excluded.date,kind=excluded.kind,title=excluded.title,value=excluded.value,details=excluded.details,updated=excluded.updated").bind(r.id,r.date,r.kind,r.title,r.value,JSON.stringify(r.details),r.updated)))}return {count:rows.length}}
 
 export async function ensureMigration(){
  const e=env as unknown as Record<string,string|undefined>,n=Number(e.DAYSTRIDE_IMPORT_COUNT||"0");

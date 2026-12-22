@@ -57,7 +57,7 @@ The Sites-created plugin exposes these tools:
 | `query_fitness_records` | Read records with optional inclusive `from`, `to`, and `kind` filters |
 | `upsert_fitness_record` | Create or edit a record; pass its existing ID for corrections |
 | `delete_fitness_record` | Delete a single record only when explicitly requested |
-| `restore_fitness_backup` | Restore explicitly requested backup records by ID |
+| `restore_fitness_backup` | Restore explicitly requested backup records by ID. Existing IDs are updated. Repeated IDs within one backup reject the entire request before any record writes. |
 
 For another MCP-capable agent, use the new instance's actual MCP connection URL and OAuth resource if your client supports the Sites authentication and protocol. The bare `/mcp` route is not an anonymous public endpoint. Compatibility with other clients is not guaranteed.
 
@@ -146,6 +146,8 @@ manage global preferences; the device permission itself is user-controlled.
 Google Calendar-linked activities are suppressed, not copied to Calendar.
 Delivery is best effort; device/network delays can occur, and an ambiguous
 send is not retried to avoid duplicates. Titles are hidden by default.
+
+Run the isolated backup restore test with `node --experimental-strip-types --test tests/restore.test.mjs` on Node 24. It uses the MCP route and an in-memory SQLite database.
 
 Run reminder tests with `node --experimental-strip-types --test tests/reminders.test.mjs`.
 The suite checks the Brisbane leap-day boundary and runs the scheduled Worker with a mocked HTTP response. Verify live cron separately by checking that both lastRun and lastSuccess advance across successive minutes, even with zero devices.
