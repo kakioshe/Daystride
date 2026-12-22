@@ -1,6 +1,7 @@
 "use client";
 import {useEffect, useState} from "react";
 import {Download} from "lucide-react";
+import {PushPanel} from "./push-panel";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -45,11 +46,10 @@ export function useDaystridePwa() {
 }
 
 export function InstallPanel({pwa}: {pwa: ReturnType<typeof useDaystridePwa>}) {
-  return <section className="panel"><h2>Daystride app</h2>
+  return <><section className="panel"><h2>Daystride app</h2>
     {pwa.installed ? <p className="muted">Running as a home screen app.</p> :
       pwa.canPrompt ? <button type="button" className="primary" onClick={pwa.install}><Download size={18}/> Install Daystride</button> :
       <p className="muted">{pwa.apple ? "In Safari, tap Share, then Add to Home Screen." : "In your browser menu, choose Install app or Add to Home screen."}</p>}
     {pwa.supported === false && <p className="muted" role="status">App service worker unavailable in this browser. Open Daystride directly in Safari or Chrome.</p>}
-    <p className="muted">Scheduled push notifications are not enabled yet.</p>
-  </section>;
+  </section><PushPanel apple={pwa.apple} installed={pwa.installed}/></>;
 }
