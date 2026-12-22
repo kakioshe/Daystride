@@ -35,3 +35,13 @@ test("strength aliases map to exact movements and skip mismatched variants",()=>
  for(const slug of ["362/goblet-squat/","19/chest-press/","126/single-arm-row/"])assert.ok(html.includes(slug));
  assert.doesNotMatch(html,/How to do it · (Incline|Barbell|Chest-supported|Squat jump)/);
 });
+test("hinge and forearm guides exclude incompatible variants",()=>{
+ for(const name of ["Dumbbell Romanian deadlift","DB RDL","Romanian deadlift (dumbbells)"]){
+  assert.match(render({exercises:[{name}]}),/Hip hinge.*7963/);
+ }
+ for(const name of ["Forearm plank","Elbow plank","Plank"]){
+  assert.match(render({exercises:[{name}]}),/Forearm setup.*Hold.*32\/front-plank/);
+ }
+ const exercises=["Single-leg dumbbell RDL","Dumbbell deadlift","Sumo deadlift","Side plank","High plank","Plank jacks"].map(name=>({name}));
+ assert.doesNotMatch(render({exercises}),/<details|<svg/);
+});

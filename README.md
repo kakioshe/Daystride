@@ -167,3 +167,4 @@ Food diary totals accept both fibreG and fiberG once per meal. A recorded zero c
 Planned Training cards display structured exercises, phases and session notes with a free-text fallback. Run the render fixtures with `node --import tsx --test tests/planned-workout.test.tsx` after dependency installation.
 Planned mobility exercises have independent, expandable How to do it guides for wall calf stretches, shoulder rolls, seated figure-four stretches and standing side bends. Unmatched names retain stored cues.
 Planned goblet squats, flat dumbbell presses and bench-supported dumbbell rows include inline poses and links to the corresponding ACE exercise guide.
+The dumbbell Romanian deadlift guide requires a dumbbell-specific name. Plain plank shows the forearm variation. Other deadlift and plank variants remain unmatched.
