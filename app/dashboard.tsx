@@ -7,6 +7,7 @@ import {actualTime,mealTimelineTime,mealTimeLabel,loggedLabel,recordedTime} from
 import {recordFacts,recordTitle,noteLines,timelineSummary,additionalNotes} from "../lib/record-display";
 import MuscleMap from "./muscle-map";
 import {InstallPanel,useDaystridePwa} from "./pwa";
+import {plannedWorkouts} from "../lib/training";
 import {plannerDate} from "../lib/planner-link";
 import {visibleTimelineRows,brisbaneClock} from "../lib/timeline";
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Australia/Brisbane",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -141,6 +142,16 @@ function DateRail({date,onDate}:{date:string,onDate:(d:string)=>void}){
  useEffect(()=>()=>{clear();if(frame.current!==null){cancelAnimationFrame(frame.current);frame.current=null}},[]);
  return <section className="top-calendar" aria-label="Date navigation"><div className="date-calendar-head"><p className="selected-date"><CalendarDays size={17}/>{fmt(date)} · {date.slice(0,4)}</p><div className="date-actions"><button className="iconbtn date-action" title="Go to today" aria-label="Go to today" onClick={()=>pick(today())}><CalendarCheck size={21}/></button><label className="date-jump date-action" title="Jump to another date"><CalendarRange size={21}/><input type="date" aria-label="Jump to another date" value={date} onChange={e=>e.target.value&&pick(e.target.value)}/></label></div></div><div className="date-rail" ref={rail} aria-label="Swipe to select date" onScroll={settle} onTouchStart={()=>{touching.current=true;clear();preview()}} onTouchEnd={()=>{touching.current=false;settle()}} onTouchCancel={()=>{touching.current=false;settle()}}>{dayLabels.map(({d,weekday,number,month,label})=>{const selected=d===date,focused=d===focusDate,isToday=d===currentDay;return <button type="button" className={"rail-day "+(selected?"selected ":"")+(focused?"focused ":"")+(isToday?"is-today":"")} key={d} data-day={d} ref={selected?active:undefined} aria-label={label+(isToday?", today":"")} aria-pressed={selected} onClick={()=>pick(d)}><small>{weekday}</small><strong>{number}</strong><small>{month}</small></button>})}</div></section>
 }
+function TrainingPlans({records,date}:{records:RecordItem[],date:string}){
+ const [now,setNow]=useState(()=>new Date());
+ useEffect(()=>{
+  const timer=window.setInterval(()=>setNow(new Date()),30000);
+  return ()=>window.clearInterval(timer);
+ },[]);
+ const planned=plannedWorkouts(records,date,now).sort(sortByTime);
+ return planned.length?<section className="panel"><h2>Planned workouts</h2><RecordList rows={planned} empty=""/></section>:null;
+}
+
 export default function Dashboard(){
  const pwa=useDaystridePwa();
  const [todayTab,setTodayTab]=useState("Overview");
@@ -167,7 +178,7 @@ export default function Dashboard(){
  {goal&&<button className="overview-focus" onClick={()=>selectTodayTab("Timeline")}><div className="logicon"><Dumbbell size={20}/></div><div><small>Training focus</small><strong>{goal.title}</strong></div><ChevronRight size={20}/></button>}
  <section id="daily-measurements" className="panel"><h2>Daily measurements</h2>{list(day.filter(r=>["weight","steps","note"].includes(r.kind)),"No measurements logged.")}</section></>}
  {todayTab==="Timeline"&&<section className="panel"><div className="panelhead"><h2>{scheduleTitle}</h2><button className="smallbtn icon-only" aria-label="Open planner" title="Open planner" onClick={()=>selectTab("Plan")}><ClipboardList size={22}/></button></div>{goal&&(date>=today()||goal.details.status==="completed")&&<div className="focus"><Dumbbell size={17}/><span>{goal.title}</span></div>}<Timeline rows={timelineRows} date={date}/></section>}
- {todayTab==="Training"&&<section className="panel"><div className="panelhead"><h2>Training & muscles</h2><span className="subtle">{workouts.length} activities</span></div><MuscleMap workouts={workouts}/>{list(workouts,"No workouts logged.")}</section>}
+ {todayTab==="Training"&&<><TrainingPlans records={day} date={date}/><section className="panel"><div className="panelhead"><h2>Logged workouts & muscles</h2><span className="subtle">{workouts.length} activities</span></div><MuscleMap workouts={workouts}/>{list(workouts,"No workouts logged.")}</section></>}
  {todayTab==="Food"&&<FoodDiary meals={meals} plans={mealPlans}/>}</div></>}
  {tab==="Progress"&&<><div className="seg">{[1,7,30].map(n=><button className={range===n?"active":""} key={n} onClick={()=>setRange(n)}>{n===1?"Day":n===7?"Week":"Month"}</button>)}</div><div className="summary"><div><strong>{period.filter(r=>r.kind==="workout").length}</strong><small>Activities</small></div><div><strong>{chart.filter(d=>d.steps!=null).length}</strong><small>Step logs</small></div><div><strong>{chart.filter(d=>d.weight!=null).length}</strong><small>Weigh-ins</small></div></div>{chartBox("Weight (kg)","weight","#236a56","line")}<p className="footnote">Morning weight preferred.</p>{chartBox("Recorded steps","steps","#479e83","bar")}<p className="footnote">May include partial days.</p>{chartBox("Logged calorie estimates (kcal)","calories","#d8a15f","bar")}<p className="footnote">Estimates may be incomplete.</p><section className="panel"><h2>Muscle coverage</h2><MuscleMap workouts={period.filter(r=>r.kind==="workout")}/></section></>}
  {tab==="Plan"&&<Planner date={date} records={records} onSelect={setDate} onOpenDay={openDay}/>}

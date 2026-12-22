@@ -155,3 +155,5 @@ Run reminder tests with `node --experimental-strip-types --test tests/reminders.
 The suite checks the Brisbane leap-day boundary and runs the scheduled Worker with a mocked HTTP response. Verify live cron separately by checking that both lastRun and lastSuccess advance across successive minutes, even with zero devices.
 
 Run the link tests with `node --experimental-strip-types --test tests/planner-link.test.mjs`.
+
+Training shows planned and scheduled training sessions for the selected Brisbane date from today onward. Only logged workouts contribute to muscle coverage and activity counts.
