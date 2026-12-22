@@ -162,3 +162,4 @@ Training orders completed sessions by Brisbane start time. An approximate start 
 Training offers optional machine cues for exact planned exercise names. Each diagram shows equipment travel and links to a Mayo Clinic demonstration.
 Meal logging accepts new or changed loggedAt values as ISO timestamps with a time zone (Z or ±HH:MM). Omit loggedAt on unrelated edits to retain the original timestamp.
 Progress uses one measured weight per Brisbane date, preferring morning readings. Empty and estimated values are skipped. Missing dates remain gaps.
+The dashed weight trend averages measured days from each chart date and the preceding six Brisbane dates, including dates before the visible range. Counts indicate partial windows.
