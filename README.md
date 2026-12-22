@@ -1,0 +1,110 @@
+# Daystride
+
+A private, mobile-first dashboard for fitness, nutrition and daily planning. Log your day in conversation with an AI agent; Daystride stores the structured records and displays them in a responsive dashboard.
+
+## Features
+
+- Daily weight, steps, meals and workouts, with a swipeable date selector
+- Timeline of completed activities and upcoming plans
+- Nutrition diary with expandable meal details
+- Muscle coverage and daily, weekly and monthly progress charts
+- Weekly and monthly planner, equipment inventory and JSON export
+- Agent-managed data entry through Model Context Protocol (MCP)
+
+## Architecture
+
+Daystride uses React, TypeScript, Vinext, Cloudflare Workers, D1 (SQLite), and Drizzle migrations. The dashboard reads `GET /api/records`; an MCP server at `POST /mcp` reads and writes records. No LLM API key is required by the application itself. The agent runs in your AI client.
+
+## Run locally (development only)
+
+Requirements: Git, Node.js 22.13+ and npm.
+
+```sh
+git clone https://github.com/kakioshe/Daystride.git
+cd Daystride
+npm ci
+npm run build
+```
+
+Initialize a new **local** D1 database. Run each command once per new local database, in order:
+
+```sh
+npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_loud_the_twelve.sql
+npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_silent_mysterio.sql
+npm run dev -- --hostname 127.0.0.1
+```
+
+Open the loopback URL printed by the dev server, then visit `/signin-with-chatgpt?return_to=/` to establish the simulated local identity. Start with an empty database; this repository includes schema only, not fitness logs. The mock authentication is for loopback development only. Do not expose this preview to the internet.
+
+## Deploy your own private instance (ChatGPT Sites)
+
+The original app uses ChatGPT Sites hosting and its managed sign-in and MCP integration. To create an independent deployment:
+
+1. Clone/fork the repository and use a separate private deployment checkout.
+2. Ask your Sites-enabled AI agent to create a **new owner-private Site** from this source, retaining the D1 binding named `DB`, the two Drizzle migrations and the MCP capability.
+3. Have the agent register the new Site and insert its own generated `project_id` into `.openai/hosting.json` in the deployment checkout. Never use someone else's project ID, URL, or database. The checked-in manifest intentionally has no project ID.
+4. Have the agent install, build and publish using the Sites workflow. Confirm the database is initialized and the Site is accessible only to you.
+5. In ChatGPT, find the automatically created app/plugin under Plugins → Personal → Created by you, and connect/install it if needed. In a new chat, select it and ask it to query records. A new instance should return an empty list.
+
+Availability depends on your ChatGPT account and enabled Sites capabilities. A plain Cloudflare deployment or public GitHub Pages does not supply Sites authentication or MCP provisioning. **Do not deploy the existing Worker directly on the public internet:** it trusts identity headers supplied by the Sites gateway, and its database is single-owner, not multi-tenant. Other hosts require a trusted authentication layer that strips incoming identity headers, verifies owner access and supports the chosen agent's MCP transport/authentication before forwarding requests. This repository does not provide that alternative gateway.
+
+## Connect an AI agent
+
+The Sites-created plugin exposes these tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `query_fitness_records` | Read records with optional inclusive `from`, `to`, and `kind` filters |
+| `upsert_fitness_record` | Create or edit a record; pass its existing ID for corrections |
+| `delete_fitness_record` | Delete a single record only when explicitly requested |
+| `restore_fitness_backup` | Restore explicitly requested backup records by ID |
+
+For another MCP-capable agent, use the new instance's actual MCP connection URL and OAuth resource if your client supports the Sites authentication and protocol. The bare `/mcp` route is not an anonymous public endpoint. Compatibility with other clients is not guaranteed.
+
+Suggested project instructions for your AI agent:
+
+> You are my Daystride assistant. Query Daystride before answering questions about my history. When I report a meal, measurement, workout, or plan, save it using the Daystride tools, then confirm the tool result. Reuse record IDs for corrections. Keep planned and completed activities separate. Do not invent missing numbers or times. Use null for unknown numeric values. Only delete or restore records when explicitly requested. Use Australia/Brisbane local dates and times unless the app has been adapted to my timezone.
+
+Try: “Log a 20-minute walk today at 8 am,” “What workouts did I log this week?” or “Plan tomorrow without marking anything completed.”
+
+## Record format
+
+Every record has an ID, ISO local date (`YYYY-MM-DD`), kind, title, optional numeric value, and extensible details object. The server supplies an update timestamp.
+
+| Kind | Value |
+| --- | --- |
+| weight | kg |
+| steps | daily step total |
+| meal | estimated kcal |
+| workout | minutes |
+| plan, note, profile | optional; usually null |
+
+Example fictional tool arguments:
+
+```json
+{
+  "date": "2027-01-15",
+  "kind": "workout",
+  "title": "Walk",
+  "value": 20,
+  "details": { "startTime": "08:00", "muscles": ["calves"] }
+}
+```
+
+Meal details can include `proteinG`, `fibreG`, `loggedAt` (ISO timestamp with timezone), `startTime` (actual local time), and `estimated`. Plan details can include `category`, `status`, `startTime`, `endTime`, and `allDay`. The current UI uses the Australia/Brisbane timezone; adapt the formatting in `app/dashboard.tsx`, `lib/meal-time.ts`, `lib/timeline.ts` and the MCP tool descriptions for other locales.
+
+## Backups, privacy and development
+
+- Data → Export all records downloads a private JSON backup. Do not commit it or share it with untrusted agents.
+- Restoration uses the backup's `records` array and replaces matching IDs.
+- Use fresh local databases and fictional data for demos and screenshots.
+- Keep secrets, database files, auth credentials, private deployment IDs and runtime state out of Git.
+- The platform's owner-only access policy is essential. Never change an existing private instance's visibility to public to make the agent connection work.
+
+```sh
+npm run build
+npm run lint
+npm run db:generate   # only after an intentional schema change
+```
+
+Core source: `app/dashboard.tsx`, `app/mcp/route.ts`, `lib/fitness-store.ts`, `db/schema.ts`, and `drizzle/`. Dependencies and bundled template components retain their individual license notices; no new project-wide license has been assigned.
