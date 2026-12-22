@@ -1,0 +1,173 @@
+"use client";
+import {useEffect,useState,useMemo,useRef} from "react";
+import {CalendarDays,ChartNoAxesCombined,Dumbbell,Footprints,Utensils,Scale,Download,ChevronLeft,ChevronRight,RefreshCw,HeartPulse,Database,House,ClipboardList,CheckCircle2,Clock3,LayoutGrid,CalendarCheck,CalendarRange,ChevronDown,Briefcase} from "lucide-react";
+import {LineChart,Line,ResponsiveContainer,XAxis,YAxis,Tooltip,BarChart,Bar,CartesianGrid} from "recharts";
+import type {RecordItem} from "../lib/fitness";
+import {actualTime,mealTimelineTime,mealTimeLabel,loggedLabel,recordedTime} from "../lib/meal-time";
+import {recordFacts,recordTitle,noteLines,timelineSummary,additionalNotes} from "../lib/record-display";
+import MuscleMap from "./muscle-map";
+import {timelineVisible,brisbaneClock} from "../lib/timeline";
+const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Australia/Brisbane",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const shift=(d:string,n:number)=>{let x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const fmt=(d:string)=>new Date(d+"T12:00:00Z").toLocaleDateString("en-AU",{day:"numeric",month:"short",weekday:"short",timeZone:"UTC"});
+const monthfmt=(d:string)=>new Date(d+"T12:00:00Z").toLocaleDateString("en-AU",{month:"long",year:"numeric",timeZone:"UTC"});
+const weekstart=(d:string)=>shift(d,-((new Date(d+"T12:00:00Z").getUTCDay()+6)%7));
+const icons:any={weight:Scale,steps:Footprints,meal:Utensils,workout:Dumbbell,plan:CalendarDays,note:ClipboardList,profile:HeartPulse};
+const labels:any={weight:"Weight",steps:"Steps",meal:"Meal",workout:"Exercise",plan:"Plan",note:"Note",profile:"Profile"};
+const units:any={weight:"kg",steps:"steps",meal:"kcal",workout:"min"};
+const isMeal=(r:RecordItem)=>r.kind==="plan"&&(r.details.category==="meal"||/meal plan/i.test(r.title));
+const isGoal=(r:RecordItem)=>r.kind==="plan"&&r.details.category==="training_goal";
+const visiblePlan=(r:RecordItem)=>r.kind==="plan"&&!isMeal(r)&&!isGoal(r)&&!r.details.superseded&&r.details.status!=="cancelled";
+const timeOf=(r:RecordItem)=>r.kind==="meal"?mealTimelineTime(r):actualTime(r);
+const sortByTime=(a:RecordItem,b:RecordItem)=>(a.details.allDay?"00:00":timeOf(a)??(a.kind!=="meal"&&/morning/i.test(a.details.notes??"")?"06:59":"99:99")).localeCompare(b.details.allDay?"00:00":timeOf(b)??(b.kind!=="meal"&&/morning/i.test(b.details.notes??"")?"06:59":"99:99"));
+const timeLabel=(r:RecordItem)=>r.kind==="meal"?mealTimeLabel(r):r.details.allDay?"All day":timeOf(r)?(r.details.timeApproximate?"~":"")+timeOf(r):/morning/i.test(r.details.notes??"")?"Morning":"No time";
+function Notes({value,label="Details"}:{value:unknown,label?:string}){
+ const lines=noteLines(value);return lines.length?<details className="record-notes"><summary>{label}<ChevronDown size={15}/></summary><ul>{lines.map((x,i)=><li key={i}>{x}</li>)}</ul></details>:null
+}
+function RecordList({rows,empty,full=false}:{rows:RecordItem[],empty:string,full?:boolean}){
+ return rows.length?<div className="record-list">{rows.map(r=>{const I=icons[r.kind],facts=recordFacts(r),d=r.details,title=recordTitle(r),extra=additionalNotes(r),tag=r.kind==="steps"&&d.partial?"Partial":r.kind==="weight"&&d.time&&d.time!=="unspecified"&&!title.toLowerCase().includes(d.time)?d.time:null;return <article className="record-row" key={r.id}><div className={"logicon "+r.kind}><I size={19}/></div><div className="record-content"><div className="record-heading"><strong>{title}</strong>{tag&&<span className="record-tag">{tag}</span>}</div>{timeOf(r)&&<span className="record-time">{timeLabel(r)}{r.kind==="meal"&&!actualTime(r)?" · logged":""}</span>}{facts.length>0&&<dl className={"record-facts "+(facts.length===1?"single":"")}>{facts.map(f=><div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}{(extra.length>0||(full&&d.source))&&<details className="record-notes"><summary>Details<ChevronDown size={15}/></summary>{extra.length>0&&<ul>{extra.map((x,i)=><li key={i}>{x}</li>)}</ul>}{full&&d.source&&<p className="source-note">{d.source}</p>}</details>}</div></article>})}</div>:<p className="empty">{empty}</p>
+}
+function Timeline({rows,date}:{rows:RecordItem[],date:string}){
+ const [clock,setClock]=useState(brisbaneClock);
+ useEffect(()=>{const update=()=>{const current=brisbaneClock();setClock(old=>old.date===current.date&&old.time===current.time?old:current)};const timer=window.setInterval(update,1000);document.addEventListener("visibilitychange",update);return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",update)}},[]);
+ const {date:now,time:minutes}=clock;
+ const ordered=rows.filter(r=>timelineVisible(r,date,clock)).sort(sortByTime);const next=date===now?ordered.find(r=>r.kind==="plan"&&timeOf(r)&&timeOf(r)!>=minutes&&r.details.status!=="completed"):null;
+ return ordered.length?<div className="timeline">{ordered.map(r=>{
+ const meal=r.kind==="meal",done=meal||r.details.status==="completed",past=date<now,up=next?.id===r.id,recorded=loggedLabel(r),known=actualTime(r);
+ const status=meal?"Consumed":done?"Done":r.details.status==="suggested"?"Suggested":past?"Unconfirmed":r.details.status==="scheduled"?"Scheduled":"Planned";
+ const summary=meal?[r.value!=null?(r.details.estimated?"~":"")+r.value+" kcal":null,known?recorded:!timeOf(r)?recorded:null].filter(Boolean):timelineSummary(r);
+ return <div className={"timeline-row "+(up?"next ":"")+(meal?"timeline-meal":"")} key={r.id}>
+ <div className="timeline-time"><strong>{timeLabel(r)}</strong>{meal&&!known&&timeOf(r)&&<small>Logged</small>}{r.details.endTime&&<small>– {r.details.endTime}</small>}</div>
+ <div className={"timeline-dot "+(meal?"meal-dot ":"")+(done?"done":"")}/>
+ <div className="timeline-info"><div className="timeline-label"><strong>{recordTitle(r)}</strong></div><div className="timeline-meta"><span className={"status "+(done?"done":"")}>{meal?<Utensils size={12}/>:done?<CheckCircle2 size={12}/>:null} {status}</span>{up&&<span className="status nextflag">Up next</span>}</div>
+ {summary.length>0&&<div className="timeline-facts">{summary.map((v,i)=><span key={i}>{v}</span>)}</div>}
+ {!meal&&<Notes value={additionalNotes(r,summary.filter((v):v is string=>typeof v==="string")).join("\n")}/>}</div></div>
+ })}</div>:<p className="empty">No activities recorded.</p>
+}
+function MonthCalendar({date,records,onDate}:{date:string,records:RecordItem[],onDate:(d:string)=>void}){
+ const [month,setMonth]=useState(date.slice(0,7)+"-01");useEffect(()=>setMonth(date.slice(0,7)+"-01"),[date]);
+ const start=weekstart(month);const count=Math.ceil((Number(month.slice(-2))-1+((new Date(month+"T12:00:00Z").getUTCDay()+6)%7)+new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate())/7)*7;
+ const move=(n:number)=>{const x=new Date(month+"T12:00:00Z");x.setUTCMonth(x.getUTCMonth()+n);setMonth(x.toISOString().slice(0,10))};
+ return <section className="panel monthpanel"><div className="panelhead"><h2>{monthfmt(month)}</h2><div className="monthnav"><button className="iconbtn" aria-label="Previous month" onClick={()=>move(-1)}><ChevronLeft size={23}/></button><button className="iconbtn" aria-label="Next month" onClick={()=>move(1)}><ChevronRight size={23}/></button></div></div><div className="calendargrid">{["M","T","W","T","F","S","S"].map((x,i)=><small key={i}>{x}</small>)}{Array.from({length:count},(_,i)=>{let d=shift(start,i),rs=records.filter(r=>r.date===d),event=rs.some(isCommitment),training=rs.some(r=>isGoal(r)||r.kind==="workout");return <button key={d} aria-label={fmt(d)} className={"calday "+(d===date?"chosen ":"")+(d.slice(0,7)!==month.slice(0,7)?"outside":"")} onClick={()=>onDate(d)}><strong>{Number(d.slice(-2))}</strong><span>{event&&<i className="eventdot"/>}{training&&<i className="trainingdot"/>}</span></button>})}</div><div className="calendarlegend"><span><i className="eventdot"/> Schedule</span><span><i className="trainingdot"/> Training</span></div></section>
+}
+const isCommitment=(r:RecordItem)=>visiblePlan(r)&&["event","work"].includes(r.details.category)&&r.details.status==="scheduled";
+function Week({start,records,onDate,selected,title}:{start:string,records:RecordItem[],onDate:(d:string)=>void,selected:string,title:string}){
+ return <section className="panel week-plan"><div className="panelhead"><div><h2>{title}</h2><p className="subtle">{fmt(start)} — {fmt(shift(start,6))}</p></div></div>{Array.from({length:7},(_,i)=>{let d=shift(start,i),rows=records.filter(r=>r.date===d),goal=rows.find(isGoal),events=rows.filter(isCommitment).sort(sortByTime),actual=rows.filter(r=>r.kind==="workout");return <button className={"weekrow "+(selected===d?"current":"")} key={d} onClick={()=>onDate(d)} aria-label={"Open daily timeline for "+fmt(d)}><div className="weekday">{fmt(d).split(",")[0]}<b>{Number(d.slice(-2))}</b></div><div className="weekinfo"><div className="weekgoal"><Dumbbell size={16}/><strong>{goal?.title??(actual.length?"Workout recorded":"No goal")}</strong></div>{goal&&<span className={"status "+(goal.details.status==="completed"?"done":"")}>{goal.details.status==="completed"?"Completed":goal.details.status==="suggested"?"Suggested":goal.details.status??"Planned"}</span>}{events.length>0&&<div className="week-commitments">{events.map(e=><div key={e.id}><CalendarDays size={13}/><span>{timeLabel(e)} · {e.title}</span></div>)}</div>}</div><ChevronRight size={18}/></button>})}</section>
+}
+function Planner({date,records,onSelect,onOpenDay}:{date:string,records:RecordItem[],onSelect:(d:string)=>void,onOpenDay:(d:string)=>void}){
+ const [view,setView]=useState("Week");
+ const start=weekstart(date),end=shift(start,6);
+ const week=records.filter(r=>r.date>=start&&r.date<=end),goals=week.filter(isGoal),commitments=week.filter(isCommitment);
+ return <><div className="seg planner-view" aria-label="Planner view">{["Week","Month"].map(v=><button key={v} className={view===v?"active":""} aria-pressed={view===v} onClick={()=>setView(v)}>{v}</button>)}</div>{view==="Week"?<><section className="panel week-controls"><button className="iconbtn" title="Previous week" aria-label="Previous week" onClick={()=>onSelect(shift(date,-7))}><ChevronLeft size={24}/></button><strong>{fmt(start)} – {fmt(end)}</strong><button className="iconbtn" title="Following week" aria-label="Following week" onClick={()=>onSelect(shift(date,7))}><ChevronRight size={24}/></button></section><div className="planner-summary"><div><Dumbbell size={19}/><strong>{goals.length}/7</strong><small>Training days</small></div><div><CalendarDays size={19}/><strong>{commitments.length}</strong><small>Commitments</small></div></div><Week start={start} records={records} selected={date} title={start===weekstart(today())?"This week's intentions":"Weekly intentions"} onDate={onOpenDay}/></>:<><MonthCalendar date={date} records={records} onDate={onOpenDay}/><p className="footnote">Select a date to open its timeline.</p></>}</>
+}
+const numberOrNull=(v:any)=>typeof v==="number"&&Number.isFinite(v)?v:null;
+const displayNumber=(v:number)=>Number(v.toFixed(1)).toLocaleString("en-AU");
+function MealRow({r}:{r:RecordItem}){
+ const [open,setOpen]=useState(false);
+ const d=r.details;const planned=r.kind==="plan";
+ const nutrition=[["Energy",r.value,"kcal"],["Protein",numberOrNull(d.proteinG),"g"],["Fibre",numberOrNull(d.fibreG??d.fiberG),"g"],["Carbohydrates",numberOrNull(d.carbsG??d.carbohydratesG),"g"],["Fat",numberOrNull(d.fatG),"g"],["Sugar",numberOrNull(d.sugarG),"g"],["Sodium",numberOrNull(d.sodiumMg),"mg"]];
+ const notes=noteLines(d.notes);
+ const stamp=recordedTime(r), mealClock=stamp?.time??actualTime(r), eaten=actualTime(r);
+ const name=typeof d.shortTitle==="string"&&d.shortTitle.trim()?d.shortTitle:r.title;
+ return <article className={"meal-entry "+(!planned?"meal-chronological ":"")+(open?"expanded":"")}><button className="meal-toggle" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><>{planned?<span className="logicon plan"><CalendarDays size={19}/></span>:<><span className="timeline-time meal-clock" aria-label={stamp?"Recorded at "+stamp.time:mealClock?"Eaten at "+mealClock:"Time unknown"}><strong>{mealClock?(stamp?"":d.timeApproximate?"~":"")+mealClock:"—"}</strong>{stamp&&stamp.date!==r.date&&<small>{fmt(stamp.date)}</small>}{!mealClock&&<small>No time</small>}</span><span className="timeline-dot meal-dot" aria-hidden="true"/></>}</><span className="meal-summary"><strong className={open?"full":"short"}>{name}</strong><span className="meal-meta">{planned&&timeOf(r)&&<span>{timeLabel(r)}</span>}{!open&&!planned&&r.value!=null&&<span>{d.estimated?"~":""}{displayNumber(r.value)} kcal</span>}{!open&&!planned&&numberOrNull(d.proteinG)!=null&&<span>{displayNumber(d.proteinG)} g protein</span>}{planned&&<span>{d.status==="completed"?"Completed":d.status==="suggested"?"Suggested":"Planned"}</span>}{!planned&&r.value==null&&<span>Nutrition not logged</span>}</span>{!open&&planned&&notes.length>0&&<span className="meal-plan-preview">{notes[0]}</span>}</span><ChevronDown className="meal-chevron" size={20}/></button>{open&&<div className="meal-detail">{name!==r.title&&<p className="meal-fullname">{r.title}</p>}{!planned&&<>{stamp&&eaten&&(stamp.time!==eaten||stamp.date!==r.date)&&<p className="meal-eaten-time">Eaten {timeLabel(r)}</p>}<div className="meal-detail-head"><h3>Nutrition</h3>{d.estimated&&<span className="status">Estimated</span>}</div><dl className="nutrient-list">{nutrition.slice(0,5).concat(nutrition.slice(5).filter(x=>x[1]!==null)).map(([label,value,unit])=><div key={String(label)}><dt>{label}</dt><dd>{value===null?"Not logged":displayNumber(value as number)+" "+unit}</dd></div>)}</dl></>}{notes.length>0&&<><h3>{planned?"Meal details":"Ingredients & notes"}</h3><ul className="meal-notes">{notes.map((note:string,i:number)=><li key={i}>{note}</li>)}</ul></>}{d.coffeeGroundsG!=null&&<div className="meal-extra">Coffee grounds: {d.coffeeGroundsG} g</div>}{d.containerCapacityMl!=null&&<div className="meal-extra">Container capacity: {d.containerCapacityMl} mL (not necessarily consumed)</div>}</div>}</article>
+}
+function FoodDiary({meals,plans}:{meals:RecordItem[],plans:RecordItem[]}){
+ const sum=(key:string)=>meals.reduce((n,r)=>n+(key==="energy"?r.value??0:numberOrNull(r.details[key])??0),0);
+ const count=(key:string)=>meals.filter(r=>key==="energy"?r.value!=null:numberOrNull(r.details[key])!=null).length;
+ const pending=plans.filter(p=>p.details.status!=="completed"||!meals.some(m=>p.details.mealId===m.id||p.details.actualMealId===m.id||(typeof p.details.notes==="string"&&p.details.notes.includes(m.id))));
+ return <><section className="panel food-summary-panel"><h2>Food diary</h2><div className="food-totals">{[["energy","Energy","kcal"],["proteinG","Protein","g"],["fibreG","Fibre","g"]].map(([k,label,unit])=><div key={k}><small>{label}</small><strong>{count(k)?displayNumber(sum(k)):"—"} <span>{unit}</span></strong><small>{count(k)?count(k)<meals.length?"Partial":"Estimate":"Not logged"}</small></div>)}</div></section><section className="panel meal-panel"><div className="panelhead"><h2>Meals eaten</h2><span className="subtle">{meals.length} entries</span></div>{meals.length?meals.map(r=><MealRow key={r.id} r={r}/>):<p className="empty">No meals logged.</p>}</section><section className="panel meal-panel"><h2>Meal plan</h2>{pending.length?pending.map(r=><MealRow key={r.id} r={r}/>):<p className="empty">No meals planned.</p>}</section></>
+}
+function EquipmentInventory({records}:{records:RecordItem[]}){
+ const inventories=records.filter(r=>r.kind==="profile"&&r.details.category==="equipment_inventory");
+ return <section className="panel equipment-panel" id="equipment-inventory"><h2>Equipment inventory</h2>{["home","work"].map(location=>{const rec=inventories.find(r=>r.details.location===location),equipment=Array.isArray(rec?.details.equipment)?rec.details.equipment:[];return <div key={location} className="equipment-location"><div className="equipment-head">{location==="home"?<House size={19}/>:<Briefcase size={19}/>}<h3>{location==="home"?"Home · apartment":"Work · office"}</h3><span className="subtle">{equipment.length} items</span></div>{equipment.length?equipment.map((e:any,i:number)=><details key={e.name??i} className="equipment-item"><summary><span><strong>{e.name}</strong><small>{e.verification??"Availability not recorded"}</small></span><ChevronDown size={18}/></summary>{Array.isArray(e.exercises)&&e.exercises.length>0&&<ul>{e.exercises.map((x:string,j:number)=><li key={j}>{x}</li>)}</ul>}{e.notes&&<p className="muted">{e.notes}</p>}</details>):<p className="empty">No equipment inventory logged.</p>}</div>})}</section>
+}
+
+function DateRail({date,onDate}:{date:string,onDate:(d:string)=>void}){
+ const rail=useRef<HTMLDivElement>(null);
+ const active=useRef<HTMLButtonElement>(null);
+ const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const frame=useRef<number|null>(null);
+ const touching=useRef(false);
+ const liveDate=useRef(date);
+ const [anchor,setAnchor]=useState(date);
+ const [focusDate,setFocusDate]=useState(date);
+ const days=useMemo(()=>Array.from({length:181},(_,i)=>shift(anchor,i-90)),[anchor]);
+ const dayLabels=useMemo(()=>days.map(d=>{const dt=new Date(d+"T12:00:00Z");return {d,weekday:dt.toLocaleDateString("en-AU",{weekday:"short",timeZone:"UTC"}),number:dt.getUTCDate(),month:dt.toLocaleDateString("en-AU",{month:"short",timeZone:"UTC"}),label:fmt(d)+" "+d.slice(0,4)}}),[days]);
+ const currentDay=today();
+ const clear=()=>{if(timer.current!==null){clearTimeout(timer.current);timer.current=null}};
+ const nearest=()=>{
+  const el=rail.current;if(!el)return null;
+  const center=el.scrollLeft+el.clientWidth/2;
+  let closest:HTMLButtonElement|null=null,dist=Infinity;
+  for(const button of Array.from(el.querySelectorAll<HTMLButtonElement>("[data-day]"))){
+   const delta=Math.abs(button.offsetLeft+button.offsetWidth/2-center);
+   if(delta<dist){closest=button;dist=delta}
+  }
+  return closest;
+ };
+ const preview=()=>{
+  if(frame.current!==null)return;
+  frame.current=requestAnimationFrame(()=>{
+   frame.current=null;const d=nearest()?.dataset.day;
+   if(d)setFocusDate(d);
+  })
+ };
+ const centerButton=(btn:HTMLButtonElement|null)=>{
+  const el=rail.current;if(!el||!btn)return;
+  const target=btn.offsetLeft-(el.clientWidth-btn.offsetWidth)/2;
+  if(Math.abs(el.scrollLeft-target)>1)el.scrollLeft=target
+ };
+ const pick=(d:string)=>{
+  clear();setFocusDate(d);
+  if(d!==liveDate.current){liveDate.current=d;onDate(d)}
+  else centerButton(active.current)
+ };
+ const settle=()=>{
+  clear();preview();
+  if(touching.current)return;
+  timer.current=setTimeout(()=>{
+   timer.current=null;if(touching.current)return;
+   const d=nearest()?.dataset.day;if(d)pick(d);
+  },300)
+ };
+ useEffect(()=>{
+  liveDate.current=date;clear();setFocusDate(date);
+  if(frame.current!==null){cancelAnimationFrame(frame.current);frame.current=null}
+  if(!days.includes(date)){setAnchor(date);return}
+  centerButton(active.current)
+ },[date,days]);
+ useEffect(()=>()=>{clear();if(frame.current!==null){cancelAnimationFrame(frame.current);frame.current=null}},[]);
+ return <section className="top-calendar" aria-label="Date navigation"><div className="date-calendar-head"><p className="selected-date"><CalendarDays size={17}/>{fmt(date)} · {date.slice(0,4)}</p><div className="date-actions"><button className="iconbtn date-action" title="Go to today" aria-label="Go to today" onClick={()=>pick(today())}><CalendarCheck size={21}/></button><label className="date-jump date-action" title="Jump to another date"><CalendarRange size={21}/><input type="date" aria-label="Jump to another date" value={date} onChange={e=>e.target.value&&pick(e.target.value)}/></label></div></div><div className="date-rail" ref={rail} aria-label="Swipe to select date" onScroll={settle} onTouchStart={()=>{touching.current=true;clear();preview()}} onTouchEnd={()=>{touching.current=false;settle()}} onTouchCancel={()=>{touching.current=false;settle()}}>{dayLabels.map(({d,weekday,number,month,label})=>{const selected=d===date,focused=d===focusDate,isToday=d===currentDay;return <button type="button" className={"rail-day "+(selected?"selected ":"")+(focused?"focused ":"")+(isToday?"is-today":"")} key={d} data-day={d} ref={selected?active:undefined} aria-label={label+(isToday?", today":"")} aria-pressed={selected} onClick={()=>pick(d)}><small>{weekday}</small><strong>{number}</strong><small>{month}</small></button>})}</div></section>
+}
+export default function Dashboard(){
+ const [todayTab,setTodayTab]=useState("Overview");
+ const selectTodayTab=(t:string)=>{setTodayTab(t);window.scrollTo({top:0,behavior:"instant"})};
+ const selectTab=(t:string)=>{setTab(t);window.scrollTo({top:0,behavior:"instant"})};
+ const [records,setRecords]=useState<RecordItem[]>([]),[date,setDate]=useState(today),[tab,setTab]=useState("Today"),[range,setRange]=useState(7),[busy,setBusy]=useState(true),[error,setError]=useState("");
+ const load=async()=>{setBusy(true);try{const r=await fetch("/api/records",{cache:"no-store"});const b:any=await r.json();if(!r.ok)throw Error(b.error);setRecords(b.records);setError("")}catch(e){setError(String(e))}finally{setBusy(false)}};
+ useEffect(()=>{load();const listener=()=>{if(document.visibilityState==="visible")load()};document.addEventListener("visibilitychange",listener);return()=>document.removeEventListener("visibilitychange",listener)},[]);
+ const day=records.filter(r=>r.date===date),meals=day.filter(r=>r.kind==="meal").sort(sortByTime),workouts=day.filter(r=>r.kind==="workout"),plans=day.filter(visiblePlan),mealPlans=day.filter(r=>isMeal(r)&&!r.details.superseded&&r.details.status!=="cancelled").sort(sortByTime),weights=day.filter(r=>r.kind==="weight"),steps=day.filter(r=>r.kind==="steps");
+ const openDay=(d:string)=>{setDate(d);setTodayTab("Timeline");selectTab("Today")};
+ const latestWeight=weights.find(r=>r.details.time==="morning")??weights[0],mealTotal=meals.reduce((a,r)=>a+(r.value??0),0),protein=meals.reduce((a,r)=>a+Number(r.details.proteinG??0),0),step=steps.find(r=>!r.details.partial)??steps[0],goal=day.find(isGoal);
+ const period=records.filter(r=>r.date>=shift(date,-range+1)&&r.date<=date);
+ const chart=useMemo(()=>Array.from({length:range},(_,i)=>{let d=shift(date,i-range+1),rs=records.filter(r=>r.date===d),w=rs.filter(r=>r.kind==="weight"&&!r.details.estimated),morning=w.find(r=>r.details.time==="morning"),food=rs.filter(r=>r.kind==="meal"),s=rs.find(r=>r.kind==="steps"&&!r.details.partial)??rs.find(r=>r.kind==="steps");return {day:d.slice(5),weight:morning?.value??w[0]?.value??null,steps:s?.value??null,calories:food.some(r=>r.value!=null)?food.reduce((n,r)=>n+(r.value??0),0):null,workouts:rs.filter(r=>r.kind==="workout").length}}),[records,date,range]);
+ const exportData=()=>{const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),records},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="daystride-backup.json";a.click();URL.revokeObjectURL(url)};
+ const list=(rows:RecordItem[],empty:string)=><RecordList rows={rows} empty={empty} full={tab==="Data"}/>;
+ const chartBox=(title:string,key:string,color:string,kind:"line"|"bar")=><section className="panel"><h3>{title}</h3><div className="chart">{chart.some((x:any)=>x[key]!==null)?<ResponsiveContainer width="100%" height={190}>{kind==="line"?<LineChart data={chart}><CartesianGrid vertical={false} stroke="#e7ece8"/><XAxis dataKey="day" tick={{fontSize:12}} minTickGap={20}/><YAxis domain={["auto","auto"]} width={43} tick={{fontSize:12}}/><Tooltip/><Line dataKey={key} stroke={color} strokeWidth={3} dot={{r:4}} connectNulls={false}/></LineChart>:<BarChart data={chart}><CartesianGrid vertical={false} stroke="#e7ece8"/><XAxis dataKey="day" tick={{fontSize:12}} minTickGap={20}/><YAxis width={42} tick={{fontSize:12}}/><Tooltip/><Bar dataKey={key} fill={color} radius={[4,4,0,0]}/></BarChart>}</ResponsiveContainer>:<p className="empty">No records for this period.</p>}</div></section>;
+ const coveredIds=new Set(plans.filter(r=>r.details.status==="completed").flatMap(r=>Array.isArray(r.details.workoutIds)?r.details.workoutIds:[]));const timelineRows=[...plans,...meals,...workouts.filter(r=>!coveredIds.has(r.id)).map(r=>({...r,details:{...r.details,status:"completed",category:"training"}}))];const scheduleTitle=date===today()?"Today's timeline":date<today()?"Daily timeline · past":"Daily plan";
+ return <main><header className="top"><div className="brand"><img className="brandmark" src="/favicon.svg" alt="Daystride logo"/><span>Day<span className="accent">stride</span></span></div><button className="iconbtn" aria-label="Refresh" onClick={load}><RefreshCw size={20}/></button></header>
+ <section className="intro"><h1>{tab==="Today"?(date===today()?"Your day.":"Your daily overview."):tab==="Progress"?"Your progress.":tab==="Plan"?"Your planner.":"Your data."}</h1></section><DateRail date={date} onDate={setDate}/>
+ {error&&<div className="notice">{error}</div>}{busy&&<section className="panel">Refreshing records…</section>}
+ {tab==="Today"&&<><div className="today-tabs" role="tablist" aria-label="Daily sections">{[["Overview",LayoutGrid],["Timeline",Clock3],["Training",Dumbbell],["Food",Utensils]].map(([t,I]:any)=><button type="button" role="tab" title={t} aria-label={t} aria-selected={todayTab===t} aria-controls="today-section" id={"daily-tab-"+t} className={todayTab===t?"active":""} key={t} onClick={()=>selectTodayTab(t)}><I size={23} aria-hidden="true"/></button>)}</div><div id="today-section" role="tabpanel" aria-labelledby={"daily-tab-"+todayTab}>
+ {todayTab==="Overview"&&<><div className="metricgrid">{[[Scale,"Weight",latestWeight?.value!=null?latestWeight.value+"":"—","kg",latestWeight?(latestWeight.details.time==="unspecified"?"":latestWeight.details.time??""):"Not logged","weight"],[Footprints,"Steps",step?.value!=null?step.value.toLocaleString():"—","steps",step?(step.details.partial?"Partial":"Daily total"):"Not logged","steps"],[Utensils,"Food intake",meals.some(r=>r.value!=null)?Math.round(mealTotal):"—","kcal",meals.length?`${meals.length} entries · est.`:"Not logged","meal"],[Dumbbell,"Exercise",workouts.length,"activities",workouts.length?"":"Not logged","workout"]].map(([I,label,val,unit,sub,kind]:any)=><button type="button" key={kind} className={"metric "+kind} onClick={()=>kind==="meal"?selectTodayTab("Food"):kind==="workout"?selectTodayTab("Training"):document.getElementById("daily-measurements")?.scrollIntoView({behavior:"smooth",block:"start"})}><div className="metrichead"><I size={20}/><span>{label}</span></div><div className="numeric">{val}<span>{unit}</span></div>{sub&&<small>{sub}</small>}</button>)}</div>
+ {goal&&<button className="overview-focus" onClick={()=>selectTodayTab("Timeline")}><div className="logicon"><Dumbbell size={20}/></div><div><small>Training focus</small><strong>{goal.title}</strong></div><ChevronRight size={20}/></button>}
+ <section id="daily-measurements" className="panel"><h2>Daily measurements</h2>{list(day.filter(r=>["weight","steps","note"].includes(r.kind)),"No measurements logged.")}</section></>}
+ {todayTab==="Timeline"&&<section className="panel"><div className="panelhead"><h2>{scheduleTitle}</h2><button className="smallbtn icon-only" aria-label="Open planner" title="Open planner" onClick={()=>selectTab("Plan")}><ClipboardList size={22}/></button></div>{goal&&(date>=today()||goal.details.status==="completed")&&<div className="focus"><Dumbbell size={17}/><span>{goal.title}</span></div>}<Timeline rows={timelineRows} date={date}/></section>}
+ {todayTab==="Training"&&<section className="panel"><div className="panelhead"><h2>Training & muscles</h2><span className="subtle">{workouts.length} activities</span></div><MuscleMap workouts={workouts}/>{list(workouts,"No workouts logged.")}</section>}
+ {todayTab==="Food"&&<FoodDiary meals={meals} plans={mealPlans}/>}</div></>}
+ {tab==="Progress"&&<><div className="seg">{[1,7,30].map(n=><button className={range===n?"active":""} key={n} onClick={()=>setRange(n)}>{n===1?"Day":n===7?"Week":"Month"}</button>)}</div><div className="summary"><div><strong>{period.filter(r=>r.kind==="workout").length}</strong><small>Activities</small></div><div><strong>{chart.filter(d=>d.steps!=null).length}</strong><small>Step logs</small></div><div><strong>{chart.filter(d=>d.weight!=null).length}</strong><small>Weigh-ins</small></div></div>{chartBox("Weight (kg)","weight","#236a56","line")}<p className="footnote">Morning weight preferred.</p>{chartBox("Recorded steps","steps","#479e83","bar")}<p className="footnote">May include partial days.</p>{chartBox("Logged calorie estimates (kcal)","calories","#d8a15f","bar")}<p className="footnote">Estimates may be incomplete.</p><section className="panel"><h2>Muscle coverage</h2><MuscleMap workouts={period.filter(r=>r.kind==="workout")}/></section></>}
+ {tab==="Plan"&&<Planner date={date} records={records} onSelect={setDate} onOpenDay={openDay}/>}
+ {tab==="Data"&&<><section className="panel"><h2>Chat-managed records</h2><p className="muted">Updated through chat.</p><button className="primary" onClick={exportData}><Download size={18}/> Export all records</button></section><EquipmentInventory records={records}/><section className="panel"><h2>Profile & notes</h2>{list(records.filter(r=>["profile","note"].includes(r.kind)&&r.details.category!=="equipment_inventory"),"No notes.")}</section><section className="panel"><h2>All records</h2><p className="muted">{records.length} records</p>{list(records,"No records.")}</section></>}
+ <div className="bottomdock"><nav className="bottomnav" aria-label="Main navigation">{[[House,"Today"],[ChartNoAxesCombined,"Progress"],[ClipboardList,"Plan"],[Database,"Data"]].map(([I,t]:any)=><button className={tab===t?"selected":""} key={t} title={t} aria-label={t} aria-current={tab===t?"page":undefined} onClick={()=>selectTab(t)}><I size={25} aria-hidden="true"/></button>)}</nav></div>
+ </main>
+}
