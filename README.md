@@ -121,11 +121,32 @@ connection for private data.
 Day-specific timeline links use `/?view=timeline&date=YYYY-MM-DD`, where the date
 is a Brisbane local calendar date.
 
-**Scheduled Web Push is not enabled.** The current Sites hosting capabilities
-do not expose a verified minute-level background scheduler. Never use browser
-timers as a substitute when the app is closed. A future implementation needs a
-verified unattended scheduler, authenticated subscription storage, private VAPID
-credentials, idempotent reminder dispatch, and a single reminder source for
-calendar-linked plans.
+### Scheduled Web Push
+
+Daystride stores push registrations and delivery claims in its existing private D1
+database. A separate Cloudflare Free Worker runs a minute-level Cron Trigger;
+it sends only an authenticated dispatch request, never personal planner records.
+The site reads current plans at dispatch time, skips completed, cancelled, untimed
+and calendar-linked plans, and atomically claims each device/occurrence once.
+
+Configure the site with `VAPID_PUBLIC_KEY`, encrypted `VAPID_PRIVATE_KEY`,
+encrypted `PUSH_DISPATCH_SECRET` (random 256-bit secret), and
+`VAPID_SUBJECT` (a valid HTTPS site origin). Generate a P-256 VAPID key pair
+once and retain it across deployments. Apply the additive D1 migration.
+The scheduler in `scheduler/` needs `DAYSTRIDE_URL`, encrypted
+`DAYSTRIDE_SITE_TOKEN` (the private Sites service credential), and encrypted
+`DISPATCH_SECRET` (same value as the site's dispatch secret). Deploy it on
+the free Workers plan with public and preview URLs disabled. Verify cron
+execution and the site's notification status before advertising reminders.
+
+Users install the PWA and enable notifications in Data > Notifications, then
+send a test. iOS requires a home-screen web app on iOS 16.4 or later.
+The ChatGPT tools get_notification_status and set_notification_preferences
+manage global preferences; the device permission itself is user-controlled.
+Google Calendar-linked activities are suppressed, not copied to Calendar.
+Delivery is best effort; device/network delays can occur, and an ambiguous
+send is not retried to avoid duplicates. Titles are hidden by default.
+
+Run reminder tests with `node --experimental-strip-types --test tests/reminders.test.mjs`.
 
 Run the link tests with `node --experimental-strip-types --test tests/planner-link.test.mjs`.
