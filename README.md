@@ -161,3 +161,4 @@ Muscle maps outline planned training targets for the selected date. Structured m
 Training orders completed sessions by Brisbane start time. An approximate start (≈) uses the original logged timestamp minus known duration. Otherwise Training labels the logged time or shows Time unknown. Linked workouts appear once.
 Training offers optional machine cues for exact planned exercise names. Each diagram shows equipment travel and links to a Mayo Clinic demonstration.
 Meal logging accepts new or changed loggedAt values as ISO timestamps with a time zone (Z or ±HH:MM). Omit loggedAt on unrelated edits to retain the original timestamp.
+Progress uses one measured weight per Brisbane date, preferring morning readings. Empty and estimated values are skipped. Missing dates remain gaps.
