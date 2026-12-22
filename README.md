@@ -168,3 +168,4 @@ Planned Training cards display structured exercises, phases and session notes wi
 Planned mobility exercises have independent, expandable How to do it guides for wall calf stretches, shoulder rolls, seated figure-four stretches and standing side bends. Unmatched names retain stored cues.
 Planned goblet squats, flat dumbbell presses and bench-supported dumbbell rows include inline poses and links to the corresponding ACE exercise guide.
 The dumbbell Romanian deadlift guide requires a dumbbell-specific name. Plain plank shows the forearm variation. Other deadlift and plank variants remain unmatched.
+The 13 static guides share lib/technique.ts. A plan or exercise row can reference exerciseId. Otherwise exact normalized names and aliases resolve at display time. Catalogue muscles and equipment describe exercises only and never change logged activity.

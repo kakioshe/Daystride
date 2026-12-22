@@ -1,3 +1,4 @@
+import {planExercise,resolveExercise} from "../lib/technique";
 import MobilityGuide from "./mobility-guide";
 import type {RecordItem} from "../lib/fitness";
 import {recordTitle} from "../lib/record-display";
@@ -31,13 +32,16 @@ function phase(label:string,value:unknown){
  </div>;
 }
 export default function PlannedWorkout({plan,time}:{plan:RecordItem,time:string}){
- const d=plan.details,rows=items(d.exercises);
+ const d=plan.details,rows=items(Array.isArray(d.exercises)?d.exercises.map(r=>
+  r?.exerciseId&&!text(r.name)?{...r,name:resolveExercise(null,r.exerciseId)?.name}:r):d.exercises);
+ const single=rows.length?undefined:planExercise(plan);
  const type=d.trainingType==="mobility"?"Mobility":d.trainingType==="strength"?"Strength":"";
  const native=Array.isArray(d.sessionNotes)?d.sessionNotes.map(text).filter(Boolean):[];
  const notes:string[]=native.length?native:[text(d.notes)].filter(Boolean);
  return <article style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:10,paddingBlock:14,borderTop:"1px solid #dbe6df",overflowWrap:"anywhere",fontSize:14,lineHeight:1.45}}>
   <div><div style={{color:"#27624f",fontWeight:600}}>{[type,time].filter(Boolean).join(" · ")}</div>
    <h3 style={{margin:0,fontSize:17}}>{recordTitle(plan)}</h3></div>
+  {single&&<MobilityGuide name={single.name} exerciseId={single.id} cue={text(d.cue)}/>}
   {phase("Warm-up",d.warmup)}
   {rows.length>0&&<ol aria-label="Exercises" style={{margin:0,padding:0,listStyle:"none"}}>
    {rows.map((r,i)=>{
@@ -49,7 +53,7 @@ export default function PlannedWorkout({plan,time}:{plan:RecordItem,time:string}
       {dose&&<div style={{fontWeight:600,color:"#15604c"}}>{dose}</div>}
       {text(r.cue)&&<div>{text(r.cue)}</div>}
       {muscles&&<div style={{fontSize:13,color:"#50655e"}}>{muscles}</div>}
-      <MobilityGuide name={text(r.name)} cue={text(r.cue)}/>
+      <MobilityGuide exerciseId={r.exerciseId} name={text(r.name)} cue={text(r.cue)}/>
      </div>
     </li>;
    })}

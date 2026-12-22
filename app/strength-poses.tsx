@@ -1,17 +1,3 @@
-const ace="https://www.acefitness.org/resources/everyone/exercise-library/";
-export const strengthGuides=[
- {names:["goblet squat","dumbbell goblet squat","db goblet squat","goblet squat (dumbbell)"],link:ace+"362/goblet-squat/",labels:["Stand","Squat"],
-  cues:["Hold one dumbbell upright at your chest, feet shoulder-width apart.","Keep your elbows tucked and back straight as you squat. Press through both feet to stand."]},
- {names:["flat dumbbell bench press","dumbbell bench press","flat db bench press","dumbbell flat bench press","dumbbell bench press (flat)"],link:ace+"19/chest-press/",labels:["Arms up","Lower"],
-  cues:["Lie on a flat bench, feet planted and shoulder blades back and down.","Lower both weights slowly toward mid-chest. Keep wrists straight as you press back up."]},
- {names:["bench supported dumbbell row","bench supported single arm dumbbell row","single arm bench supported dumbbell row","one arm bench supported dumbbell row","single arm dumbbell row (bench supported)","one arm dumbbell row (bench supported)"],link:ace+"126/single-arm-row/",labels:["Arm down","Pull"],
-  cues:["Support one hand and the same-side knee on the bench. Let the other arm hang.","Draw the elbow back close to your ribs without twisting. Lower slowly."]},
- {names:["dumbbell romanian deadlift","dumbbell romanian deadlifts","db romanian deadlift","dumbbell rdl","db rdl","romanian deadlift (dumbbells)","romanian deadlift (dumbbell)","dumbbell romanian deadlift (rdl)"],link:"https://www.acefitness.org/resources/pros/expert-articles/7963/what-is-the-difference-between-romanian-deadlift-vs-deadlift/",labels:["Stand","Hip hinge"],
-  cues:["Start upright with soft knees and the dumbbells close to your thighs.","Send your hips back, keeping your spine neutral. Stop at hamstring tension, then drive your hips forward to stand."]},
- {names:["forearm plank","forearm planks","front plank","elbow plank","plank (forearms)","plank (forearm)","plank"],link:ace+"32/front-plank/",labels:["Forearm setup","Hold"],
-  cues:["Lie face down with elbows under your shoulders, forearms flat and toes tucked.","Brace and lift onto forearms and toes. Keep hips in line with shoulders and heels, then lower slowly."]}
-];
-
 function Weight({x,y,vertical=false}:{x:number,y:number,vertical?:boolean}){
  return <path transform={`translate(${x} ${y}) rotate(${vertical?90:0})`} stroke="#b44819" strokeWidth="3.5" d="M-7 0H7M-7 -4V4M7 -4V4"/>;
 }

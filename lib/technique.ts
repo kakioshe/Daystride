@@ -1,23 +1,95 @@
 import type {RecordItem} from "./fitness";
 
-const guides=[
- {name:"Leg press",aliases:["seated leg press"],cue:"Set feet shoulder-width apart. Press the platform away and stop before your knees lock.",video:"leg-press/vid-20084684",part:"Footplate"},
- {name:"Chest press",aliases:["seated chest press"],cue:"Set handles at or just below shoulder height. Press forward with a steady back and soft elbows.",video:"chest-press/vid-20084687",part:"Handles"},
- {name:"Lat pulldown",aliases:["lat pull down"],cue:"Grip just outside shoulder width. Slowly draw the bar down toward your chest.",video:"lat-pull-down/vid-20084683",part:"Bar"},
- {name:"Seated row",aliases:["seated cable row"],cue:"Start with arms extended. Draw the handle toward your waist, then return slowly.",video:"seated-row/vid-20084688",part:"Cable grip"}
+const flexibility="https://www.nhs.uk/live-well/exercise/flexibility-exercises/";
+const ace="https://www.acefitness.org/resources/everyone/exercise-library/";
+type Metadata={
+ id:string; name:string; aliases:string[]; muscles:string[];
+ requiredEquipmentIds:string[]; optionalEquipmentIds:string[];
+ alternatives:{insteadOf:string; equipmentId:string}[];
+};
+type Exercise=Metadata & (
+ {type:"machine"; cue:string; video:string; part:string} |
+ {type:"strength"|"mobility"; pose:number; labels:string[]; cues:string[]; link:string}
+);
+export const exerciseCatalogue:readonly Exercise[]=[
+ {id:"wall-calf-stretch",type:"mobility",muscles:["calves"],
+  requiredEquipmentIds:["wall"],optionalEquipmentIds:[],alternatives:[],
+  name:"Wall calf stretch",aliases:["calf stretch against wall", "standing wall calf stretch"],pose:0,link:flexibility,
+  cues:["Place both hands on the wall and step one foot back.","Bend the front knee gently. Keep the back leg straight and both heels down."],labels:["Start","Stretch"]},
+ {id:"shoulder-rolls",type:"mobility",muscles:["shoulders"],
+  requiredEquipmentIds:[],optionalEquipmentIds:[],alternatives:[],
+  name:"Shoulder rolls",aliases:["shoulder roll"],pose:1,link:"https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/",
+  cues:["Stand tall with your arms loose and neck relaxed.","Circle both shoulders slowly forward, then reverse the motion."],labels:["Forward","Backward"]},
+ {id:"seated-figure-four-stretch",type:"mobility",muscles:["glutes"],
+  requiredEquipmentIds:["chair"],optionalEquipmentIds:[],alternatives:[{"insteadOf": "chair", "equipmentId": "flat-bench"}],
+  name:"Seated figure four stretch",aliases:["seated figure 4 stretch", "seated figure four", "seated figure 4"],pose:2,link:"https://www.southtees.nhs.uk/resources/gluteal-stretch-in-sitting/",
+  cues:["Sit tall and rest one ankle across the opposite thigh, just above the knee.","Keeping your back long, hinge forward gently until you feel a buttock stretch."],labels:["Start","Stretch"]},
+ {id:"standing-side-bend",type:"mobility",muscles:["core"],
+  requiredEquipmentIds:[],optionalEquipmentIds:[],alternatives:[],
+  name:"Standing side bend",aliases:["standing side bends", "standing sideways bend"],pose:3,link:flexibility,
+  cues:["Stand with feet hip-width apart and arms by your sides.","Slide one hand down your thigh without twisting. Come back upright."],labels:["Start","Stretch"]},
+ {id:"goblet-squat",type:"strength",muscles:["quads", "glutes"],
+  requiredEquipmentIds:["dumbbell"],optionalEquipmentIds:[],alternatives:[],
+  name:"Goblet squat",aliases:["dumbbell goblet squat", "db goblet squat", "goblet squat (dumbbell)"],pose:0,link:ace+"362/goblet-squat/",labels:["Stand","Squat"],
+  cues:["Hold one dumbbell upright at your chest, feet shoulder-width apart.","Keep your elbows tucked and back straight as you squat. Press through both feet to stand."]},
+ {id:"flat-dumbbell-bench-press",type:"strength",muscles:["chest", "triceps", "shoulders"],
+  requiredEquipmentIds:["dumbbell-pair", "flat-bench"],optionalEquipmentIds:[],alternatives:[],
+  name:"Flat dumbbell bench press",aliases:["dumbbell bench press", "flat db bench press", "dumbbell flat bench press", "dumbbell bench press (flat)"],pose:1,link:ace+"19/chest-press/",labels:["Arms up","Lower"],
+  cues:["Lie on a flat bench, feet planted and shoulder blades back and down.","Lower both weights slowly toward mid-chest. Keep wrists straight as you press back up."]},
+ {id:"bench-supported-dumbbell-row",type:"strength",muscles:["back", "biceps"],
+  requiredEquipmentIds:["dumbbell", "flat-bench"],optionalEquipmentIds:[],alternatives:[],
+  name:"Bench supported dumbbell row",aliases:["bench supported single arm dumbbell row", "single arm bench supported dumbbell row", "one arm bench supported dumbbell row", "single arm dumbbell row (bench supported)", "one arm dumbbell row (bench supported)"],pose:2,link:ace+"126/single-arm-row/",labels:["Arm down","Pull"],
+  cues:["Support one hand and the same-side knee on the bench. Let the other arm hang.","Draw the elbow back close to your ribs without twisting. Lower slowly."]},
+ {id:"dumbbell-romanian-deadlift",type:"strength",muscles:["hamstrings", "glutes"],
+  requiredEquipmentIds:["dumbbell-pair"],optionalEquipmentIds:[],alternatives:[],
+  name:"Dumbbell romanian deadlift",aliases:["dumbbell romanian deadlifts", "db romanian deadlift", "dumbbell rdl", "db rdl", "romanian deadlift (dumbbells)", "romanian deadlift (dumbbell)", "dumbbell romanian deadlift (rdl)"],pose:3,link:"https://www.acefitness.org/resources/pros/expert-articles/7963/what-is-the-difference-between-romanian-deadlift-vs-deadlift/",labels:["Stand","Hip hinge"],
+  cues:["Start upright with soft knees and the dumbbells close to your thighs.","Send your hips back, keeping your spine neutral. Stop at hamstring tension, then drive your hips forward to stand."]},
+ {id:"forearm-plank",type:"strength",muscles:["core"],
+  requiredEquipmentIds:[],optionalEquipmentIds:["mat"],alternatives:[],
+  name:"Forearm plank",aliases:["forearm planks", "front plank", "elbow plank", "plank (forearms)", "plank (forearm)", "plank"],pose:4,link:ace+"32/front-plank/",labels:["Forearm setup","Hold"],
+  cues:["Lie face down with elbows under your shoulders, forearms flat and toes tucked.","Brace and lift onto forearms and toes. Keep hips in line with shoulders and heels, then lower slowly."]},
+ {id:"leg-press",type:"machine",muscles:["quads", "glutes"],
+  requiredEquipmentIds:["leg-press-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Leg press",aliases:["seated leg press"],cue:"Set feet shoulder-width apart. Press the platform away and stop before your knees lock.",video:"leg-press/vid-20084684",part:"Footplate"},
+ {id:"chest-press",type:"machine",muscles:["chest", "shoulders", "triceps"],
+  requiredEquipmentIds:["chest-press-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Chest press",aliases:["seated chest press"],cue:"Set handles at or just below shoulder height. Press forward with a steady back and soft elbows.",video:"chest-press/vid-20084687",part:"Handles"},
+ {id:"lat-pulldown",type:"machine",muscles:["back", "biceps"],
+  requiredEquipmentIds:["lat-pulldown-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Lat pulldown",aliases:["lat pull down"],cue:"Grip just outside shoulder width. Slowly draw the bar down toward your chest.",video:"lat-pull-down/vid-20084683",part:"Bar"},
+ {id:"seated-row",type:"machine",muscles:["back", "biceps"],
+  requiredEquipmentIds:["seated-row-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Seated row",aliases:["seated cable row"],cue:"Start with arms extended. Draw the handle toward your waist, then return slowly.",video:"seated-row/vid-20084688",part:"Cable grip"},
 ];
+const normalize=(name:string)=>name.trim().toLowerCase().replace(/[‐‑–—_\s-]+/g," ");
+const byId=new Map(exerciseCatalogue.map(g=>[g.id,g]));
+const byName=new Map<string,Exercise>();
+for(const guide of exerciseCatalogue){
+ for(const name of [guide.name,...guide.aliases])byName.set(normalize(name),guide);
+}
+
+export function resolveExercise(name:unknown,id?:unknown){
+ if(id!=null)return typeof id==="string"?byId.get(id):undefined;
+ if(typeof name!=="string")return;
+ const key=normalize(name);
+ const direct=byName.get(key);
+ if(direct)return direct;
+ const machine=byName.get(key.replace(/^machine | machine$/g,""));
+ return machine?.type==="machine"?machine:undefined;
+}
+
+export function planExercise({title,details:d}:RecordItem){
+ return resolveExercise(d.exerciseName??d.exercise?.name??d.exercise??title,d.exerciseId??d.exercise?.exerciseId);
+}
 
 export function techniqueGuides(plans:RecordItem[]){
- const matches=new Set<typeof guides[number]>();
- for(const {title,details} of plans){
-  const exercises=Array.isArray(details.exercises)?details.exercises:[];
-  for(const raw of [title,details.exercise,details.exerciseName,...exercises]){
-   const name=typeof raw==="string"?raw:raw?.name;
-   if(typeof name!=="string")continue;
-   const key=name.toLowerCase().trim().replace(/[-_\s]+/g," ").replace(/^machine | machine$/g,"");
-   const guide=guides.find(g=>g.name.toLowerCase()===key||g.aliases.includes(key));
-   if(guide)matches.add(guide);
-  }
+ const matches=new Set<Extract<Exercise,{type:"machine"}>>();
+ for(const plan of plans){
+  const {title,details:d}=plan;
+  const exercises=Array.isArray(d.exercises)?d.exercises:[];
+  const candidates=d.exerciseId!=null?[planExercise(plan)]:[resolveExercise(title),resolveExercise(d.exercise?.name??d.exercise,d.exercise?.exerciseId),resolveExercise(d.exerciseName)];
+  for(const item of exercises)candidates.push(resolveExercise(item?.name??item,item?.exerciseId));
+  for(const g of candidates)if(g?.type==="machine")matches.add(g);
  }
  return [...matches];
 }

@@ -45,3 +45,8 @@ test("hinge and forearm guides exclude incompatible variants",()=>{
  const exercises=["Single-leg dumbbell RDL","Dumbbell deadlift","Sumo deadlift","Side plank","High plank","Plank jacks"].map(name=>({name}));
  assert.doesNotMatch(render({exercises}),/<details|<svg/);
 });
+test("direct plan IDs and ID-only rows reuse stored guides",()=>{
+ assert.match(render({exerciseId:"forearm-plank"}),/Forearm setup/);
+ assert.match(render({exercises:[{exerciseId:"wall-calf-stretch"}]}),/Wall calf stretch.*NHS guide/);
+ assert.doesNotMatch(render({exerciseId:"unknown"}),/<details/);
+});

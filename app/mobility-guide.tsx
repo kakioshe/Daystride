@@ -1,16 +1,5 @@
-import {strengthGuides,StrengthPose} from "./strength-poses";
-const flexibility="https://www.nhs.uk/live-well/exercise/flexibility-exercises/";
-const guides=[
- {names:["wall calf stretch","calf stretch against wall","standing wall calf stretch"],link:flexibility,
-  cues:["Place both hands on the wall and step one foot back.","Bend the front knee gently. Keep the back leg straight and both heels down."]},
- {names:["shoulder rolls","shoulder roll"],link:"https://www.nhs.uk/live-well/exercise/how-to-warm-up-before-exercising/",
-  cues:["Stand tall with your arms loose and neck relaxed.","Circle both shoulders slowly forward, then reverse the motion."]},
- {names:["seated figure four stretch","seated figure 4 stretch","seated figure four","seated figure 4"],link:"https://www.southtees.nhs.uk/resources/gluteal-stretch-in-sitting/",
-  cues:["Sit tall and rest one ankle across the opposite thigh, just above the knee.","Keeping your back long, hinge forward gently until you feel a buttock stretch."]},
- {names:["standing side bend","standing side bends","standing sideways bend"],link:flexibility,
-  cues:["Stand with feet hip-width apart and arms by your sides.","Slide one hand down your thigh without twisting. Come back upright."]}
-];
-
+import {StrengthPose} from "./strength-poses";
+import {resolveExercise} from "../lib/technique";
 function Pose({kind,second:b}:{kind:number,second:boolean}){
  const accent="#b44819";
  return <svg viewBox="0 0 96 112" width="100%" style={{display:"block",maxHeight:120}} aria-hidden="true"
@@ -42,20 +31,18 @@ function Pose({kind,second:b}:{kind:number,second:boolean}){
  </svg>
 }
 
-export default function MobilityGuide({name,cue}:{name:string,cue:string}){
- const key=name.trim().toLowerCase().replace(/[‐‑–—_ -]+/g," ");
- const kind=guides.findIndex(g=>g.names.includes(key));
- const strength=strengthGuides.findIndex(g=>g.names.includes(key));
- if(kind<0&&strength<0)return null;
- const guide=strength>=0?strengthGuides[strength]:guides[kind];
+export default function MobilityGuide({name,cue,exerciseId}:{name:string,cue:string,exerciseId?:unknown}){
+ const guide=resolveExercise(name,exerciseId);
+ if(!guide||guide.type==="machine")return null;
+ const kind=guide.pose;
  return <details style={{marginTop:2}}>
   <summary aria-label={"How to do it · "+name} style={{cursor:"pointer",paddingBlock:12,minHeight:44,color:"#16594e",fontWeight:600}}>How to do it</summary>
   <div style={{background:"#f1f6f3",borderRadius:10,padding:8}}>
    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",textAlign:"center",fontSize:12,color:"#174e48"}}>
-    {(strength>=0?strengthGuides[strength].labels:kind===1?["Forward","Backward"]:["Start","Stretch"]).map((label,i)=><div key={label}>{strength>=0?<StrengthPose kind={strength} second={i===1}/>:<Pose kind={kind} second={i===1}/>}{label}</div>)}
+    {guide.labels.map((label,i)=><div key={label}>{guide.type==="strength"?<StrengthPose kind={kind} second={i===1}/>:<Pose kind={kind} second={i===1}/>}{label}</div>)}
    </div>
    <ol style={{paddingLeft:20,marginBlock:8}}>{guide.cues.map(c=>c===cue?null:<li key={c}>{c}</li>)}</ol>
-   <a style={{color:"#16594e",textDecoration:"underline"}} href={guide.link} target="_blank" rel="noreferrer">{strength>=0?"ACE":"NHS"} guide</a>
+   <a style={{color:"#16594e",textDecoration:"underline"}} href={guide.link} target="_blank" rel="noreferrer">{guide.type==="strength"?"ACE":"NHS"} guide</a>
   </div>
  </details>
 }
