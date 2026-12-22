@@ -1,0 +1,20 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {renderToStaticMarkup} from "react-dom/server";
+import PlannedWorkout from "../app/planned-workout";
+const render=(details:Record<string,unknown>)=>renderToStaticMarkup(<PlannedWorkout time="07:00" plan={{kind:"plan",title:"Fixture",id:"fixture",date:"2028-01-01",value:null,details}}/>);
+test("planned session shows exercise rows and separate phases without repeated notes",()=>{
+ const html=render({trainingType:"mobility",warmup:{name:"Walk",durationMinutes:4},
+  exercises:[{name:"Reach",sets:2,repsMin:6,repsMax:8,perSide:true,cue:"Slow",muscles:["back"]},
+   {name:"Stretch",holdSecondsMin:15,holdSecondsMax:30,perDirection:true}],
+  cooldown:[{name:"Rest",durationSeconds:45}],notes:"Legacy duplicate",sessionNotes:["First note","Second note"]});
+ assert.equal(html.match(/<li /g)?.length,2);
+ assert.match(html,/Mobility · 07:00.*Walk · 4 min.*Reach.*2 × 6–8 reps · each side.*Slow.*back.*Stretch.*15–30 s hold · each direction.*Rest · 45 s.*Session notes.*First note.*Second note/);
+ assert.doesNotMatch(html,/Legacy duplicate|<details/);
+});
+test("legacy notes remain visible and incomplete prescriptions stay incomplete",()=>{
+ const html=render({notes:"Free text only"});
+ assert.match(html,/Free text only/);
+ assert.doesNotMatch(html,/reps|hold|<ol|Strength|Mobility/);
+ assert.match(render({trainingType:"strength",exercises:[{name:"Press",sets:3,reps:10},{name:"Pause",holdSeconds:20}]}),/Strength.*3 × 10 reps.*20 s hold/);
+});

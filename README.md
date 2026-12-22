@@ -164,3 +164,4 @@ Meal logging accepts new or changed loggedAt values as ISO timestamps with a tim
 Progress uses one measured weight per Brisbane date, preferring morning readings. Empty and estimated values are skipped. Missing dates remain gaps.
 The dashed weight trend averages measured days from each chart date and the preceding six Brisbane dates, including dates before the visible range. Counts indicate partial windows.
 Food diary totals accept both fibreG and fiberG once per meal. A recorded zero counts as known.
+Planned Training cards display structured exercises, phases and session notes with a free-text fallback. Run the render fixtures with `node --import tsx --test tests/planned-workout.test.tsx` after dependency installation.
