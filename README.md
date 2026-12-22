@@ -148,5 +148,6 @@ Delivery is best effort; device/network delays can occur, and an ambiguous
 send is not retried to avoid duplicates. Titles are hidden by default.
 
 Run reminder tests with `node --experimental-strip-types --test tests/reminders.test.mjs`.
+The suite checks the Brisbane leap-day boundary and runs the scheduled Worker with a mocked HTTP response. Verify live cron separately by checking that both lastRun and lastSuccess advance across successive minutes, even with zero devices.
 
 Run the link tests with `node --experimental-strip-types --test tests/planner-link.test.mjs`.
