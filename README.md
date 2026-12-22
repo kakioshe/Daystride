@@ -165,3 +165,4 @@ Progress uses one measured weight per Brisbane date, preferring morning readings
 The dashed weight trend averages measured days from each chart date and the preceding six Brisbane dates, including dates before the visible range. Counts indicate partial windows.
 Food diary totals accept both fibreG and fiberG once per meal. A recorded zero counts as known.
 Planned Training cards display structured exercises, phases and session notes with a free-text fallback. Run the render fixtures with `node --import tsx --test tests/planned-workout.test.tsx` after dependency installation.
+Planned mobility exercises have independent, expandable How to do it guides for wall calf stretches, shoulder rolls, seated figure-four stretches and standing side bends. Unmatched names retain stored cues.

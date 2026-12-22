@@ -18,3 +18,12 @@ test("legacy notes remain visible and incomplete prescriptions stay incomplete",
  assert.doesNotMatch(html,/reps|hold|<ol|Strength|Mobility/);
  assert.match(render({trainingType:"strength",exercises:[{name:"Press",sets:3,reps:10},{name:"Pause",holdSeconds:20}]}),/Strength.*3 × 10 reps.*20 s hold/);
 });
+test("each supported movement has its own collapsed guide and unknown rows retain their cues",()=>{
+ const exercises=["Wall calf stretch","Shoulder rolls","Seated figure-four stretch","Standing side bend"].map(name=>({name}));
+ const html=render({exercises:[...exercises,{name:"Other movement",cue:"Stored cue"}],sessionNotes:["Fixture note"]});
+ assert.equal(html.match(/<details/g)?.length,4);
+ assert.equal(html.match(/<svg/g)?.length,8);
+ assert.doesNotMatch(html,/<details[^>]* open|How to do it · Other movement/);
+ assert.match(html,/Stored cue.*Fixture note/);
+ for(const {name} of exercises)assert.ok(html.includes("How to do it · "+name));
+});

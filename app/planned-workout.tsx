@@ -1,3 +1,4 @@
+import MobilityGuide from "./mobility-guide";
 import type {RecordItem} from "../lib/fitness";
 import {recordTitle} from "../lib/record-display";
 
@@ -48,6 +49,7 @@ export default function PlannedWorkout({plan,time}:{plan:RecordItem,time:string}
       {dose&&<div style={{fontWeight:600,color:"#15604c"}}>{dose}</div>}
       {text(r.cue)&&<div>{text(r.cue)}</div>}
       {muscles&&<div style={{fontSize:13,color:"#50655e"}}>{muscles}</div>}
+      <MobilityGuide name={text(r.name)} cue={text(r.cue)}/>
      </div>
     </li>;
    })}
