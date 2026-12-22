@@ -8,7 +8,7 @@ import {recordFacts,recordTitle,noteLines,timelineSummary,additionalNotes} from 
 import MuscleMap from "./muscle-map";
 import {InstallPanel,useDaystridePwa} from "./pwa";
 import {plannerDate} from "../lib/planner-link";
-import {timelineVisible,brisbaneClock} from "../lib/timeline";
+import {visibleTimelineRows,brisbaneClock} from "../lib/timeline";
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Australia/Brisbane",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const shift=(d:string,n:number)=>{let x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const fmt=(d:string)=>new Date(d+"T12:00:00Z").toLocaleDateString("en-AU",{day:"numeric",month:"short",weekday:"short",timeZone:"UTC"});
@@ -33,7 +33,7 @@ function Timeline({rows,date}:{rows:RecordItem[],date:string}){
  const [clock,setClock]=useState(brisbaneClock);
  useEffect(()=>{const update=()=>{const current=brisbaneClock();setClock(old=>old.date===current.date&&old.time===current.time?old:current)};const timer=window.setInterval(update,1000);document.addEventListener("visibilitychange",update);return()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",update)}},[]);
  const {date:now,time:minutes}=clock;
- const ordered=rows.filter(r=>timelineVisible(r,date,clock)).sort(sortByTime);const next=date===now?ordered.find(r=>r.kind==="plan"&&timeOf(r)&&timeOf(r)!>=minutes&&r.details.status!=="completed"):null;
+ const ordered=visibleTimelineRows(rows,date,clock).sort(sortByTime);const next=date===now?ordered.find(r=>r.kind==="plan"&&timeOf(r)&&timeOf(r)!>=minutes&&r.details.status!=="completed"):null;
  return ordered.length?<div className="timeline">{ordered.map(r=>{
  const meal=r.kind==="meal",done=meal||r.details.status==="completed",past=date<now,up=next?.id===r.id,recorded=loggedLabel(r),known=actualTime(r);
  const status=meal?"Consumed":done?"Done":r.details.status==="suggested"?"Suggested":past?"Unconfirmed":r.details.status==="scheduled"?"Scheduled":"Planned";

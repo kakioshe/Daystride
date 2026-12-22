@@ -118,6 +118,8 @@ manifest and app icons launch the app in standalone mode. The service worker
 does not cache fitness records, API results, or signed-in pages; use an internet
 connection for private data.
 
+Today keeps scheduled calendar events visible after their end time. Elapsed routine plans disappear unless completed. Synced plans with the same calendar ID, date and start time appear once, with a completed entry taking precedence. Run `node --experimental-strip-types --test tests/timeline.test.mjs` on Node 24.
+
 Day-specific timeline links use `/?view=timeline&date=YYYY-MM-DD`, where the date
 is a Brisbane local calendar date.
 
