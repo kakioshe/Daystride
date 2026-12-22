@@ -15,3 +15,15 @@ test("Training separates dated workout plans from logs across Brisbane midnight"
  assert.deepEqual(plannedWorkouts(records,date,new Date("2028-02-29T14:00:00Z")),[]);
  assert.deepEqual(records.filter(r=>r.kind==="workout"),[log]);
 });
+
+import {plannedCoverage} from "../lib/training.ts";
+test("planned outlines use structured targets only and disappear at Brisbane midnight",()=>{
+ const date="2028-02-29",now=new Date("2028-02-29T13:59:59Z");
+ const plan={date,kind:"plan",title:"Chest",details:{category:"training",status:"planned"}};
+ const mapped={...plan,details:{...plan.details,muscles:["back"],exercises:[{muscles:["back","core"]}]}};
+ const rows=[mapped,{...mapped,kind:"workout",details:{muscles:["chest"]}}];
+ assert.deepEqual(plannedCoverage(rows,date,now),{targets:new Set(["back","core"]),unknown:false});
+ assert.deepEqual(plannedCoverage([plan],date,now),{targets:new Set(),unknown:true});
+ assert.deepEqual(plannedCoverage(rows,date,new Date("2028-02-29T14:00Z")),{targets:new Set(),unknown:false});
+ assert.equal(plannedCoverage(rows,date,new Date("2028-02-28T00:00Z")).targets.size,2);
+});

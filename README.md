@@ -157,3 +157,4 @@ The suite checks the Brisbane leap-day boundary and runs the scheduled Worker wi
 Run the link tests with `node --experimental-strip-types --test tests/planner-link.test.mjs`.
 
 Training shows planned and scheduled training sessions for the selected Brisbane date from today onward. Only logged workouts contribute to muscle coverage and activity counts.
+Muscle maps outline planned training targets for the selected date. Structured muscle lists supply targets. Unknown targets stay unassigned and only logs affect counts.
