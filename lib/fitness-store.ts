@@ -17,10 +17,19 @@ export function validate(o:any):RecordItem{
  const id=o.id??crypto.randomUUID();if(typeof id!=="string"||!id||id.length>100)throw Error("Invalid id");
  return {id,date:o.date,kind:o.kind,title:o.title.trim(),value:o.value??null,details,updated:new Date().toISOString()};
 }
+const timestampPattern = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
+function validMealStamp(value:unknown){
+ if(typeof value!=="string")return false;
+ const match=timestampPattern.exec(value);
+ return !!match&&Number.isFinite(Date.parse(value))&&new Date(match[1]).toISOString().slice(0,10)===match[1];
+}
 export async function saveRecord(input:any){const r=validate(input);
  if(r.kind==="meal"){
   const old=await db().prepare("SELECT kind,details FROM records WHERE id=?").bind(r.id).first<{kind:string,details:string}>();
   const previous=old?.kind==="meal"?JSON.parse(old.details||"{}"):null;
+  const stamp=r.details.loggedAt;
+  if(stamp!=null&&stamp!==previous?.loggedAt&&!validMealStamp(stamp))
+   throw Error("loggedAt must be a valid ISO timestamp with a timezone");
   if(previous?.loggedAt&&!r.details.loggedAt){r.details={...r.details,loggedAt:previous.loggedAt,loggedAtSource:previous.loggedAtSource}}
   else if(!old&&!r.details.loggedAt){r.details={...r.details,loggedAt:r.updated,loggedAtSource:"database first save"}}
  }

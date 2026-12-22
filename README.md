@@ -160,3 +160,4 @@ Training shows planned and scheduled training sessions for the selected Brisbane
 Muscle maps outline planned training targets for the selected date. Structured muscle lists supply targets. Unknown targets stay unassigned and only logs affect counts.
 Training orders completed sessions by Brisbane start time. An approximate start (≈) uses the original logged timestamp minus known duration. Otherwise Training labels the logged time or shows Time unknown. Linked workouts appear once.
 Training offers optional machine cues for exact planned exercise names. Each diagram shows equipment travel and links to a Mayo Clinic demonstration.
+Meal logging accepts new or changed loggedAt values as ISO timestamps with a time zone (Z or ±HH:MM). Omit loggedAt on unrelated edits to retain the original timestamp.
