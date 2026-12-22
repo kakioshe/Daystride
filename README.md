@@ -108,3 +108,24 @@ npm run db:generate   # only after an intentional schema change
 ```
 
 Core source: `app/dashboard.tsx`, `app/mcp/route.ts`, `lib/fitness-store.ts`, `db/schema.ts`, and `drizzle/`. Dependencies and bundled template components retain their individual license notices; no new project-wide license has been assigned.
+
+## Daystride home screen app
+
+Open the deployed Daystride URL directly in Safari (iOS) or Chrome (Android).
+Under Data → Daystride app, use the installation button when offered, or use
+Safari Share → Add to Home Screen / Chrome menu → Install app. The existing
+manifest and app icons launch the app in standalone mode. The service worker
+does not cache fitness records, API results, or signed-in pages; use an internet
+connection for private data.
+
+Day-specific timeline links use `/?view=timeline&date=YYYY-MM-DD`, where the date
+is a Brisbane local calendar date.
+
+**Scheduled Web Push is not enabled.** The current Sites hosting capabilities
+do not expose a verified minute-level background scheduler. Never use browser
+timers as a substitute when the app is closed. A future implementation needs a
+verified unattended scheduler, authenticated subscription storage, private VAPID
+credentials, idempotent reminder dispatch, and a single reminder source for
+calendar-linked plans.
+
+Run the link tests with `node --experimental-strip-types --test tests/planner-link.test.mjs`.
