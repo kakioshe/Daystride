@@ -6,6 +6,7 @@ import type {RecordItem} from "../lib/fitness";
 import {actualTime,mealTimelineTime,mealTimeLabel,loggedLabel,recordedTime} from "../lib/meal-time";
 import {recordFacts,recordTitle,noteLines,timelineSummary,additionalNotes} from "../lib/record-display";
 import MuscleMap from "./muscle-map";
+import Technique from "./technique";
 import {InstallPanel,useDaystridePwa} from "./pwa";
 import {exerciseTime,exerciseGroups,plannedWorkouts} from "../lib/training";
 import {plannerDate} from "../lib/planner-link";
@@ -149,7 +150,7 @@ function TrainingPlans({records,date}:{records:RecordItem[],date:string}){
   return ()=>window.clearInterval(timer);
  },[]);
  const planned=plannedWorkouts(records,date,now).sort(sortByTime);
- return planned.length?<section className="panel"><h2>Planned workouts</h2><RecordList rows={planned} empty=""/></section>:null;
+ return planned.length?<section className="panel"><h2>Planned workouts</h2><RecordList rows={planned} empty=""/><Technique plans={planned}/></section>:null;
 }
 
 export default function Dashboard(){

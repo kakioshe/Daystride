@@ -159,3 +159,4 @@ Run the link tests with `node --experimental-strip-types --test tests/planner-li
 Training shows planned and scheduled training sessions for the selected Brisbane date from today onward. Only logged workouts contribute to muscle coverage and activity counts.
 Muscle maps outline planned training targets for the selected date. Structured muscle lists supply targets. Unknown targets stay unassigned and only logs affect counts.
 Training orders completed sessions by Brisbane start time. An approximate start (≈) uses the original logged timestamp minus known duration. Otherwise Training labels the logged time or shows Time unknown. Linked workouts appear once.
+Training offers optional machine cues for exact planned exercise names. Each diagram shows equipment travel and links to a Mayo Clinic demonstration.
