@@ -27,3 +27,11 @@ test("each supported movement has its own collapsed guide and unknown rows retai
  assert.match(html,/Stored cue.*Fixture note/);
  for(const {name} of exercises)assert.ok(html.includes("How to do it · "+name));
 });
+test("strength aliases map to exact movements and skip mismatched variants",()=>{
+ const exercises=["DB goblet squat","Flat dumbbell bench press","Bench-supported dumbbell row","Incline dumbbell bench press","Barbell row","Chest-supported row","Squat jump"].map(name=>({name}));
+ const html=render({exercises});
+ assert.equal(html.match(/<details/g)?.length,3);
+ assert.equal(html.match(/<svg/g)?.length,6);
+ for(const slug of ["362/goblet-squat/","19/chest-press/","126/single-arm-row/"])assert.ok(html.includes(slug));
+ assert.doesNotMatch(html,/How to do it · (Incline|Barbell|Chest-supported|Squat jump)/);
+});

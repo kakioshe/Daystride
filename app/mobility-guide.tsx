@@ -1,3 +1,4 @@
+import {strengthGuides,StrengthPose} from "./strength-poses";
 const flexibility="https://www.nhs.uk/live-well/exercise/flexibility-exercises/";
 const guides=[
  {names:["wall calf stretch","calf stretch against wall","standing wall calf stretch"],link:flexibility,
@@ -44,16 +45,17 @@ function Pose({kind,second:b}:{kind:number,second:boolean}){
 export default function MobilityGuide({name,cue}:{name:string,cue:string}){
  const key=name.trim().toLowerCase().replace(/[‐‑–—_ -]+/g," ");
  const kind=guides.findIndex(g=>g.names.includes(key));
- if(kind<0)return null;
- const guide=guides[kind];
+ const strength=strengthGuides.findIndex(g=>g.names.includes(key));
+ if(kind<0&&strength<0)return null;
+ const guide=strength>=0?strengthGuides[strength]:guides[kind];
  return <details style={{marginTop:2}}>
   <summary aria-label={"How to do it · "+name} style={{cursor:"pointer",paddingBlock:12,minHeight:44,color:"#16594e",fontWeight:600}}>How to do it</summary>
   <div style={{background:"#f1f6f3",borderRadius:10,padding:8}}>
    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",textAlign:"center",fontSize:12,color:"#174e48"}}>
-    {(kind===1?["Forward","Backward"]:["Start","Stretch"]).map((label,i)=><div key={label}><Pose kind={kind} second={i===1}/>{label}</div>)}
+    {(strength>=0?strengthGuides[strength].labels:kind===1?["Forward","Backward"]:["Start","Stretch"]).map((label,i)=><div key={label}>{strength>=0?<StrengthPose kind={strength} second={i===1}/>:<Pose kind={kind} second={i===1}/>}{label}</div>)}
    </div>
    <ol style={{paddingLeft:20,marginBlock:8}}>{guide.cues.map(c=>c===cue?null:<li key={c}>{c}</li>)}</ol>
-   <a style={{color:"#16594e",textDecoration:"underline"}} href={guide.link} target="_blank" rel="noreferrer">NHS guide</a>
+   <a style={{color:"#16594e",textDecoration:"underline"}} href={guide.link} target="_blank" rel="noreferrer">{strength>=0?"ACE":"NHS"} guide</a>
   </div>
  </details>
 }
