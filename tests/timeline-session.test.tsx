@@ -22,5 +22,11 @@ test("legacy notes remain accessible without inferring duration from distance",(
  assert.doesNotMatch(html,/100m<|100 m<|Details/);
 });
 test("logged workouts keep actual time and facts",()=>{
- assert.match(render({status:"completed",movingTimeSeconds:600,distanceKm:1},"workout"),/08:10.*Done.*10m.*1 km/);
+ assert.match(render({status:"completed",movingTimeSeconds:600,distanceKm:1},"workout"),/08:10.*Done.*1 km.*10m/);
+});
+
+test("Today sorts original Brisbane workout times and labels step counts",()=>{
+ const row=(id:string,details:Record<string,unknown>)=>({id,date,kind:"workout" as const,title:id,value:null,details,updated:"2099-04-30T14:00:00Z"});
+ const rows=[row("Sparse",{}),row("Later",{startTime:"09:00"}),row("Steps",{loggedAt:"2099-04-30T22:00:00Z",steps:82}),row("Walk",{loggedAt:"2099-04-30T22:05:00Z",durationSeconds:600})];
+ assert.match(renderToStaticMarkup(<Timeline date={date} rows={rows}/>),/≈ 07:55.*Walk.*Logged 08:00.*82 steps.*09:00.*Later.*Time unknown.*Sparse/);
 });
