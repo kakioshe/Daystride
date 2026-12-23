@@ -3,23 +3,66 @@ import {getPushStatus,updatePrefs} from "../../lib/push-store";
 export const dynamic="force-dynamic";
 const tools=[
 {name:"get_notification_status",description:"Read Daystride notification preferences, device count and scheduler health. Never returns subscription endpoints or private keys.",inputSchema:{type:"object",properties:{}}},
-{name:"set_notification_preferences",description:"Update only provided notification preferences at the user’s request. Notifications dispatch ten minutes before eligible timed plans, excluding calendar-linked events. showTitle defaults to false for lock-screen privacy.",inputSchema:{type:"object",properties:{enabled:{type:"boolean"},showTitle:{type:"boolean"},categories:{type:"array",items:{type:"string",enum:["event","work","activity","training","meal"]}}}}},
+{name:"set_notification_preferences",description:"Update only provided notification preferences at the user’s request. Every ten minutes the scheduler checks eligible timed plans starting within the next twenty minutes, excluding calendar-linked events. showTitle defaults to false for lock-screen privacy.",inputSchema:{type:"object",properties:{enabled:{type:"boolean"},showTitle:{type:"boolean"},categories:{type:"array",items:{type:"string",enum:["event","work","activity","training","meal"]}}}}},
 {name:"query_fitness_records",description:"Retrieve actual logged fitness data by optional inclusive Brisbane date range and record kind. Missing values are unknown; do not invent them.",inputSchema:{type:"object",properties:{from:{type:"string"},to:{type:"string"},kind:{type:"string",enum:["weight","steps","meal","workout","plan","note","profile"]}}}},
 {name:"upsert_fitness_record",description:"Create or edit a user-reported record in the private fitness hub. Reuse id for edits. Use null for missing numeric amounts; value is kg for weight, daily total for steps, estimated kcal for meal, minutes for workout. Details can contain proteinG, muscles, sets, reps, kg, status, time, estimated, notes, source. For plans use category (event, work, activity, training, training_goal, meal), startTime/endTime (local HH:mm or null), allDay, status (scheduled, planned, suggested, completed, cancelled), calendarId; workoutIds array for grouped completed training sessions so timeline does not double count. For actual records use startTime and timeApproximate when known. For meals, pass details.loggedAt as the ISO 8601 timestamp (with timezone) of the user report when available; first-save time is automatically recorded otherwise and preserved across edits. Distinguish consumed time from logged time; never infer a meal time from a record update. Never fabricate missing times or claim planned meals eaten.",inputSchema:{type:"object",properties:{id:{type:"string"},date:{type:"string"},kind:{type:"string",enum:["weight","steps","meal","workout","plan","note","profile"]},title:{type:"string"},value:{type:["number","null"]},details:{type:"object",additionalProperties:true}},required:["date","kind","title"]}},
 {name:"delete_fitness_record",description:"Remove a record by id only when the user requests deletion.",inputSchema:{type:"object",properties:{id:{type:"string"}},required:["id"]}},
 {name:"restore_fitness_backup",description:"Restore a private Daystride JSON backup only when the user explicitly requests restoration. Matching record IDs are replaced.",inputSchema:{type:"object",properties:{records:{type:"array",items:{type:"object",additionalProperties:true}}},required:["records"]}}
 ];
+function rpcError(id:string|number|null,code:number,message:string){
+ return Response.json({jsonrpc:"2.0",id,error:{code,message}},{headers:{"Cache-Control":"no-store"}});
+}
+function object(value:unknown):value is Record<string,unknown>{
+ return value!==null&&typeof value==="object"&&!Array.isArray(value);
+}
+// Only exact, application-defined validation messages are safe to return.
+// Never stringify an unexpected exception or echo arbitrary suffixes.
+const publicErrors=new Set([
+ "Calendar occurrence already scheduled. Query and reuse the existing record ID.",
+ "Invalid status","Use HH:mm for startTime and endTime","portionFraction must be greater than zero and at most one",
+ "workoutIds must contain nonblank IDs","Invalid reps","Invalid load or machine level","Invalid sets","Invalid exercise details",
+ "Authenticated owner required","Unknown tool","Invalid record: date, kind and title required",
+ "Value must be nonnegative or null","Invalid details","Invalid id","id required",
+ "loggedAt must be a valid ISO timestamp with a timezone","Provide up to 5000 records",
+ "Duplicate backup IDs","Backup restore could not be confirmed. Check the records before retrying.",
+ "Invalid notification preferences","enabled must be boolean","showTitle must be boolean",
+ "Invalid notification categories"
+]);
+function toolError(error:unknown){
+ if(error instanceof Error&&typeof error.message==="string"){
+  const message=error.message;
+  if(publicErrors.has(message)||/^Backup record [1-9][0-9]{0,3} requires a (nonblank ID|valid updated timestamp with timezone)$/.test(message))
+   return "Error: "+message;
+ }
+ return "Tool request failed";
+}
 export async function POST(r:Request){
- const b:any=await r.json();const id=b.id??null;
- const ok=(result:any)=>Response.json({jsonrpc:"2.0",id,result});
- if(b.method==="server/discover"){await ensureMigration();return ok({supportedVersions:["2026-07-28"],capabilities:{tools:{}}});}
+ let b:unknown;
+ try{b=await r.json()}catch{return rpcError(null,-32700,"Parse error")}
+ if(!object(b))return rpcError(null,-32600,"Invalid Request");
+ const id=b.id??null;
+ if(id!==null&&typeof id!=="string"&&(typeof id!=="number"||!Number.isFinite(id)))
+  return rpcError(null,-32600,"Invalid Request");
+ // Keep legacy clients that omit the version field compatible.
+ if((b.jsonrpc!==undefined&&b.jsonrpc!=="2.0")||typeof b.method!=="string"||!b.method.trim())
+  return rpcError(id,-32600,"Invalid Request");
+ const params=b.params;
+ if(params!==undefined&&!object(params))return rpcError(id,-32602,"Invalid params");
+ const ok=(result:any)=>Response.json({jsonrpc:"2.0",id,result},{headers:{"Cache-Control":"no-store"}});
+ try{
+ // Metadata must work before the records database is available.
+ if(b.method==="server/discover")return ok({supportedVersions:["2026-07-28"],capabilities:{tools:{}}});
  if(b.method==="initialize")return ok({protocolVersion:"2026-07-28",capabilities:{tools:{}},serverInfo:{name:"Daystride",version:"2.0.0"}});
- if(b.method==="tools/list"){await ensureMigration();return ok({tools});}
+ if(b.method==="tools/list")return ok({tools});
  if(b.method==="tools/call"){try{
  if(!r.headers.get("oai-authenticated-user-id"))throw Error("Authenticated owner required");
- await ensureMigration();const a=b.params?.arguments??{};let data;
- switch(b.params?.name){case "get_notification_status":data=await getPushStatus();break;case "set_notification_preferences":data=await updatePrefs(a);break;case "query_fitness_records":data=await listRecords(a.from,a.to,a.kind);break;case "upsert_fitness_record":data=await saveRecord(a);break;case "delete_fitness_record":data=await removeRecord(a.id);break;case "restore_fitness_backup":data=await restoreRecords(a.records);break;default:throw Error("Unknown tool")}
+ if(!params||typeof params.name!=="string"||!params.name.trim()||
+    (params.arguments!==undefined&&!object(params.arguments)))
+  return rpcError(id,-32602,"Invalid params");
+ await ensureMigration();const a:Record<string,any>=params.arguments??{};let data;
+ switch(params.name){case "get_notification_status":data=await getPushStatus();break;case "set_notification_preferences":data=await updatePrefs(a);break;case "query_fitness_records":data=await listRecords(a.from,a.to,a.kind);break;case "upsert_fitness_record":data=await saveRecord(a);break;case "delete_fitness_record":data=await removeRecord(a.id);break;case "restore_fitness_backup":data=await restoreRecords(a.records);break;default:throw Error("Unknown tool")}
  return ok({content:[{type:"text",text:JSON.stringify(data)}]});
- }catch(e){return ok({isError:true,content:[{type:"text",text:String(e)}]})}}
- return Response.json({jsonrpc:"2.0",id,error:{code:-32601,message:"Method not found"}});
+ }catch(e){return ok({isError:true,content:[{type:"text",text:toolError(e)}]})}}
+ return rpcError(id,-32601,"Method not found");
+ }catch{return rpcError(id,-32603,"Internal error")}
 }

@@ -12,7 +12,7 @@ test("unknown movements, free weights and incidental notes have no diagram",()=>
 
 import {exerciseCatalogue,resolveExercise,planExercise} from "../lib/technique.ts";
 test("all catalogue IDs and aliases resolve to their single canonical guide",()=>{
- assert.equal(new Set(exerciseCatalogue.map(g=>g.id)).size,13);
+ assert.equal(new Set(exerciseCatalogue.map(g=>g.id)).size,16);
  for(const g of exerciseCatalogue){
   assert.ok(g.muscles.length);
   assert.equal(resolveExercise(null,g.id),g);

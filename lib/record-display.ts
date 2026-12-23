@@ -1,3 +1,4 @@
+import {hasLevels,levelLabel} from "./machine-load";
 import type {RecordItem} from "./fitness";
 export const formatNumber=(v:number)=>Number(v.toFixed(2)).toLocaleString("en-AU");
 export function duration(seconds:number){const s=Math.max(0,Math.round(seconds)),m=Math.floor(s/60);return m?m+"m"+(s%60?" "+s%60+"s":""):s+"s"}
@@ -12,7 +13,11 @@ export function recordFacts(r:RecordItem):Fact[]{
   else if(r.value!=null)facts.push({label:"Duration",value:duration(r.value*60)});
   add("Distance",d.distanceKm,"km");add("Steps",d.steps);add("Floors",d.floors);add("Elevation",d.elevationGainM,"m");add("Speed",d.avgSpeedKmh,"km/h");add("Energy burned",d.activeCalories,"kcal",true);
   if(d.sets!=null&&d.reps!=null)facts.push({label:"Sets × reps",value:d.sets+" × "+d.reps});else add("Sets",d.sets);
-  add("Load",d.kg,"kg");add("Carried",d.bagKg,"kg");
+  if(hasLevels(d)){
+   const level=levelLabel(d);
+   if(level)facts.push({label:"Load",value:level});
+  }else add("Load",d.kg,"kg");
+  add("Carried",d.bagKg,"kg");
   if(Array.isArray(d.durationSeconds)&&d.durationSeconds.length)facts.push({label:"Holds",value:d.durationSeconds.map(duration).join(" + ")});
  }else if(r.kind==="steps"){
   add("Steps",r.value);add("Distance",d.walkingDistanceKm,"km");
@@ -23,8 +28,25 @@ export function recordFacts(r:RecordItem):Fact[]{
 }
 export function timelineSummary(r:RecordItem):string[]{
  if(r.kind==="meal")return [];
- if(r.kind==="workout")return recordFacts(r).slice(0,2).map(f=>f.value);
- if(r.details.category==="training"||r.details.status==="completed"){
+ if(r.kind==="workout"||r.details.category==="training"){
+  const d=r.details;
+  const exercises=Array.isArray(d.exercises)?d.exercises:[];
+  const count=exercises.filter(x=>[x?.name,x?.exerciseId].some(v=>typeof v==="string"&&v.trim())).length;
+  const parts:string[]=[];
+  if(count&&count===exercises.length)parts.push(count+(count===1?" exercise":" exercises"));
+  if(r.kind==="workout"){
+   for(const fact of recordFacts(r)){
+    if(parts.length>=2)break;
+    parts.push(fact.label==="Sets"?fact.value+" sets":fact.value);
+   }
+  }
+  if(typeof d.durationMinutes==="number"&&Number.isFinite(d.durationMinutes)&&d.durationMinutes>0&&
+    (r.kind!=="workout"||(r.value==null&&typeof d.movingTimeSeconds!=="number")))parts.push(duration(d.durationMinutes*60));
+  const type=d.trainingType==="mobility"?"Mobility":d.trainingType==="strength"?"Strength":"";
+  if(type&&!recordTitle(r).toLowerCase().includes(type.toLowerCase()))parts.push(type);
+  return parts.slice(0,2);
+ }
+ if(r.details.status==="completed"){
   const notes=typeof r.details.notes==="string"?r.details.notes:"";
   const d=notes.match(/\b\d+\s*m(?:\s+\d+\s*s)?\b/i);
   return d?[d[0].replace(/\s+/g," ")]:[];

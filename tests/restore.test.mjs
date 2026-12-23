@@ -8,21 +8,30 @@ const sql = new DatabaseSync(":memory:");
 sql.exec("CREATE TABLE records(id TEXT PRIMARY KEY,date TEXT,kind TEXT,title TEXT,value REAL,details TEXT,updated TEXT)");
 globalThis.fixtureDB = {
   prepare: query => ({bind: (...args) => ({
+    all: () => ({results:sql.prepare(query).all(...args)}),
     run: () => sql.prepare(query).run(...args),
     first: () => sql.prepare(query).get(...args)
   })}),
-  batch: statements => statements.map(statement => statement.run())
+  batch: statements => {
+    sql.exec("BEGIN");
+    try {
+      const results=statements.map(statement=>statement.run());
+      sql.exec("COMMIT");
+      return results;
+    } catch(error){sql.exec("ROLLBACK");throw error}
+  }
 };
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     const stub = source => ({shortCircuit:true, url:"data:text/javascript," + encodeURIComponent(source)});
     if (specifier === "cloudflare:workers") return stub("export const env = {DB:globalThis.fixtureDB}");
     if (specifier === "../../lib/push-store") return stub("export const getPushStatus=null, updatePrefs=null");
-    if (specifier === "../../lib/fitness-store" || specifier === "./fitness") return next(specifier + ".ts", context);
+    if (specifier.endsWith("/lib/fitness-store") || specifier === "./fitness") return next(specifier + ".ts", context);
     return next(specifier, context);
   }
 });
 const {POST} = await import("../app/mcp/route.ts");
+const {GET}=await import("../app/api/records/route.ts");
 hooks.deregister();
 delete globalThis.fixtureDB;
 
@@ -75,4 +84,121 @@ test("legacy meal timestamps survive unrelated edits", async () => {
   assert.ok(!(await restore([legacy])).isError);
   const edit = await call("upsert_fitness_record", {...legacy, title:"Updated"});
   assert.equal(JSON.parse(edit.content[0].text).details.loggedAt, "unknown");
+});
+
+test("restore requires stable IDs before any batch, while new records may omit IDs",async()=>{
+ const sample={date:"2028-03-01",kind:"note",title:"Synthetic"};
+ const before=()=>sql.prepare("SELECT * FROM records ORDER BY id").all();
+ const initial=before();
+ for(const id of [undefined,null,"  "]){
+  const rows=Array.from({length:50},(_,i)=>({...sample,id:"batch-"+i}));
+  const result=await restore([...rows,{...sample,id}]);
+  assert.equal(result.isError,true);
+  assert.match(result.content[0].text,/backup record 51.*id/i);
+  assert.deepEqual(before(),initial);
+ }
+ const saved=await call("upsert_fitness_record",sample);
+ assert.ok(JSON.parse(saved.content[0].text).id);
+});
+
+test("failure on row 51 rolls back earlier edits and inserts", async()=>{
+ const row={id:"atomic",kind:"note",date:"2028-01-01",title:"Original"};
+ await restore([row]);
+ const snapshot=()=>sql.prepare("SELECT * FROM records ORDER BY id").all();
+ const before=snapshot();
+ sql.exec("CREATE TRIGGER fail51 BEFORE INSERT ON records WHEN NEW.id='rollback-50' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
+ const rows=Array.from({length:51},(_,i)=>({...row,id:i?"rollback-"+i:row.id,title:"Changed"}));
+ const result=await restore(rows);
+ sql.exec("DROP TRIGGER fail51");
+ assert.equal(result.isError,true);
+ assert.deepEqual(snapshot(),before);
+});
+
+test("restore keeps zoned edit metadata and never creates meal log times",async()=>{
+ const updated="2024-02-29T21:45:00+10:00";
+ const row={id:"metadata",kind:"meal",date:"2024-02-29",title:"Sample",details:{proteinG:0}};
+ const read=()=>sql.prepare("SELECT updated,details FROM records WHERE id=?").get(row.id);
+ assert.ok(!(await restore([{...row,updated}])).isError);
+ assert.equal(read().updated,updated);
+ assert.deepEqual(JSON.parse(read().details),row.details);
+ for(const bad of ["2024-02-30T00:00Z","2024-02-29T00:00",123]){
+  assert.equal((await restore([{...row,updated:bad}])).isError,true);
+  assert.equal(read().updated,updated);
+ }
+ assert.ok(!(await restore([row])).isError);
+ assert.equal(read().updated,updated);
+});
+
+test("empty, maximum and over-limit restore sizes",async()=>{
+ const rows=Array.from({length:5000},(_,i)=>({id:"size-"+i,kind:"note",date:"2027-01-01",title:"Sample"}));
+ assert.deepEqual(JSON.parse((await restore([])).content[0].text),{count:0});
+ assert.equal((await restore([...rows,{...rows[0],id:"extra"}])).isError,true);
+ assert.deepEqual(JSON.parse((await restore(rows)).content[0].text),{count:5000});
+});
+
+const fixture={id:"nested",date:"2028-02-29",kind:"plan",title:"Fixture"};
+test("MCP rejects malformed details before any upsert with safe errors",async()=>{
+ for(const [kind,details,pattern] of [
+  ["plan",{workoutIds:["a"," "]},/workoutIds/],
+  ["plan",{exercises:[{name:"SECRET_FIXTURE",sets:-1}]},/sets/],
+  ["plan",{exercises:[{name:123}]},/exercise/i],
+  ["workout",{sets:[{kg:-3,reps:3}]},/load/i],
+  ["workout",{setDetails:[{reps:1.2}]},/reps/],
+  ["workout",{machineLevel:1.5},/load/i],
+  ["meal",{portionFraction:"2/0"},/portionFraction/],
+  ["meal",{portionFraction:1.5},/portionFraction/],
+  ["plan",{status:{}},/status/],
+  ["plan",{startTime:"25:03"},/HH:mm/]
+ ]){
+  const result=await call("upsert_fitness_record",{...fixture,kind,details});
+  assert.equal(result.isError,true);
+  assert.match(result.content[0].text,pattern);
+  assert.doesNotMatch(result.content[0].text,/SECRET_FIXTURE/);
+  assert.equal(sql.prepare("SELECT id FROM records WHERE id='nested'").get(),undefined);
+ }
+});
+test("MCP saves supported variants and records GET preserves restored legacy details",async()=>{
+ const entries=[
+  ["plan",{status:"suggested",exercises:["Walk",{exerciseId:"leg-press",sets:2,reps:"8–10",other:true}],workoutIds:["x"]}],
+  ["workout",{sets:2,reps:[8,9],kg:[0,2.5],status:"logged"}],
+  ["workout",{sets:[{reps:8,kg:null},{reps:9,kg:4}]}],
+  ["meal",{portionFraction:"2/3",other:{label:"legacy"}}]
+ ];
+ for(const [i,[kind,details]] of entries.entries()){
+  const result=await call("upsert_fitness_record",{...fixture,id:"supported-"+i,kind,details});
+  assert.ok(!result.isError,result.content[0].text);
+ }
+ const legacy={...fixture,id:"legacy-portion",kind:"meal",details:{portionFraction:"unknown",custom:42}};
+ assert.ok(!(await restore([legacy])).isError);
+ const response=await GET(new Request("https://example.test/api/records",{headers:{"oai-authenticated-user-id":"fixture"}}));
+ const {records}=await response.json();
+ assert.deepEqual(records.find(r=>r.id===legacy.id).details,legacy.details);
+ assert.deepEqual(records.find(r=>r.id==="supported-0").details,entries[0][1]);
+});
+
+test("MCP rejects only a second ID for an explicitly identified scheduled occurrence",async()=>{
+ const details={category:"event",status:"scheduled",calendarId:"fixture-calendar",eventId:"fixture-event",startTime:"11:00"};
+ const save=(id,changes={},date=fixture.date,title="Test")=>call("upsert_fitness_record",{...fixture,id,date,title,details:{...details,...changes}});
+ assert.ok(!(await save("original")).isError);
+ assert.ok(!(await save("original",{},fixture.date,"Edited")).isError);
+ const copy=await save("copy",{calendarEventId:details.eventId,eventId:null});
+ assert.equal(copy.isError,true);
+ assert.match(copy.content[0].text,/existing record ID/);
+ assert.doesNotMatch(copy.content[0].text,/fixture-event|fixture-calendar/);
+ for(const [i,change] of [{eventId:"other"},{calendarId:"other"},{startTime:"12:00"},{occurrenceId:"other"},{status:"cancelled"},{superseded:true},{eventId:null},{eventId:null},{startTime:null}].entries())
+  assert.ok(!(await save("distinct-"+i,change)).isError);
+ assert.ok(!(await save("tomorrow",{},"2028-03-01")).isError);
+ const res=await GET(new Request("https://example.test/api/records",{headers:{"oai-authenticated-user-id":"fixture"}}));
+ const {records}=await res.json();
+ assert.equal(records.some(r=>r.id==="copy"),false);
+ assert.equal(records.find(r=>r.id==="original").title,"Edited");
+});
+test("same content with different IDs is valid for meals, sets and weights",async()=>{
+ for(const kind of ["meal","workout","weight"]){
+  const details=kind==="workout"?{sets:1,reps:12,kg:6}:{};
+  for(const n of [1,2]){
+   const result=await call("upsert_fitness_record",{...fixture,id:kind+"-repeat-"+n,kind,value:10,details});
+   assert.ok(!result.isError);
+  }
+ }
 });

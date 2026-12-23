@@ -1,6 +1,6 @@
 import {env} from "cloudflare:workers";
 import {buildPushPayload, type PushSubscription} from "@block65/webcrypto-web-push";
-import {DEFAULT_PREFERENCES, validatePreferences, reminderFor, type Preferences} from "./reminder-policy";
+import {LOOKAHEAD_MS, DEFAULT_PREFERENCES, validatePreferences, reminderFor, type Preferences} from "./reminder-policy";
 import type {RecordItem} from "./fitness";
 const db=()=>{if(!env.DB)throw Error("Database unavailable");return env.DB};
 const getEnv=()=>env as unknown as Record<string,string|undefined>;
@@ -48,15 +48,18 @@ function localDate(ms:number){return new Date(ms+10*3600000).toISOString().slice
 // an accidental duplicate is worse than a missed reminder.
 export async function dispatch(){
  const now=Date.now(), previous=await getHealth(), health:Status={...previous,lastRun:stamp(),accepted:0,failed:0,skipped:0};
- await putSetting("health",health);
+ let subs:Sub[]|undefined;
  try{
   const prefs=await getPrefs();
   if(prefs.enabled){
-   const rows=await db().prepare("SELECT * FROM records WHERE kind='plan' AND date>=? AND date<=?").bind(localDate(now),localDate(now+20*60000)).all<Omit<RecordItem,"details"> & {details:string}>();
-   const subs=(await db().prepare("SELECT * FROM push_subscriptions").all<Sub>()).results;
+   const rows=await db().prepare("SELECT * FROM records WHERE kind='plan' AND date>=? AND date<=?").bind(localDate(now),localDate(now+LOOKAHEAD_MS)).all<Omit<RecordItem,"details"> & {details:string}>();
    for(const row of rows.results){
     const rec={...row,details:JSON.parse(row.details||"{}")} as RecordItem;
     const item=reminderFor(rec,Date.now(),prefs);if(!item)continue;
+    if(!subs){
+     await putSetting("health",health);
+     subs=(await db().prepare("SELECT * FROM push_subscriptions").all<Sub>()).results;
+    }
     for(const sub of subs){
       // Re-read immediately before claim to handle edits/completion/cancellation.
       const fresh=await db().prepare("SELECT * FROM records WHERE id=?").bind(rec.id).first<Omit<RecordItem,"details"> & {details:string}>();

@@ -51,15 +51,27 @@ export function PushPanel({apple,installed}:{apple:boolean;installed:boolean}){
   }catch(e){setMessage(e instanceof Error?e.message:"Notification request failed.")}
   finally{setBusy(false)}
  }
- const running=Boolean(status?.health.lastSuccess&&Date.now()-Date.parse(status.health.lastSuccess)<5*60000);
- return <section className="panel"><h2>Notifications</h2>
-  <p className="muted">{!status?"Checking notification service…":!status.configured?"Notification backend not yet configured.":!status.preferences.enabled?"Reminders paused through ChatGPT.":running?"Scheduler active · 10 minutes before activities": "Waiting for scheduler · 10-minute reminders"}</p>
+ const running=Boolean(status?.health.lastSuccess&&Date.now()-Date.parse(status.health.lastSuccess)<15*60000);
+ return <section className="panel notification-panel"><h2>Notifications</h2>
+  <p className="muted">{!status?"Checking notification service…":!status.configured?"Notification backend not yet configured.":!status.preferences.enabled?"Reminders paused through ChatGPT.":running?"Scheduler active · checks every 10 minutes · up to 20 minutes ahead": "Waiting for scheduler · 20-minute lookahead"}</p>
   {apple&&!installed?<p className="muted">Install Daystride on your home screen, then open it to enable notifications.</p>:!available?<p className="muted">Push notifications are unavailable in this browser.</p>:status?.configured&&<>
-   {subscribed?<><button type="button" className="primary" disabled={busy} onClick={()=>act("test")}><Bell size={18}/> Send test notification</button><button type="button" className="smallbtn" disabled={busy} onClick={()=>act("disable")}><BellOff size={18}/> Disable this device</button><button type="button" className="smallbtn" disabled={busy} onClick={()=>act("enable")}>Reconnect device</button></>:<button type="button" className="primary" disabled={busy} onClick={()=>act("enable")}><Bell size={18}/> Enable notifications</button>}
+   <NotificationActions subscribed={subscribed} busy={busy} act={act}/>
   </>}
   {message&&<p role="status" className="muted">{message}</p>}
   {status&&<dl className="record-facts"><div><dt>Registered devices</dt><dd>{status.devices}</dd></div><div><dt>Last scheduler run</dt><dd>{displayTime(status.health.lastRun)}</dd></div><div><dt>Last accepted reminder</dt><dd>{displayTime(status.health.lastSent)}</dd></div><div><dt>Last run failures</dt><dd>{status.health.failed??0}</dd></div></dl>}
   {status?.health.lastError&&<p role="status" className="notice">Scheduler error. Check connection.</p>}
   <p className="muted">Manage reminder preferences in ChatGPT. Calendar-linked activities are excluded.</p>
  </section>
+}
+
+export function NotificationActions({subscribed,busy,act}:{
+ subscribed:boolean;busy:boolean;act:(action:"enable"|"disable"|"test")=>void;
+}){
+ return <div className="notification-actions">
+  {subscribed?<>
+   <button type="button" className="primary" disabled={busy} onClick={()=>act("test")}><Bell size={18}/> Send test notification</button>
+   <button type="button" className="smallbtn" disabled={busy} onClick={()=>act("disable")}><BellOff size={18}/> Disable this device</button>
+   <button type="button" className="smallbtn" disabled={busy} onClick={()=>act("enable")}>Reconnect device</button>
+  </>:<button type="button" className="primary" disabled={busy} onClick={()=>act("enable")}><Bell size={18}/> Enable notifications</button>}
+ </div>
 }

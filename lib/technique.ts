@@ -2,13 +2,22 @@ import type {RecordItem} from "./fitness";
 
 const flexibility="https://www.nhs.uk/live-well/exercise/flexibility-exercises/";
 const ace="https://www.acefitness.org/resources/everyone/exercise-library/";
+// Direct = primary target, secondary = assisting group. Only classify groups
+// already tracked for this movement. A broad group appears once, direct first.
+// These are movement roles, never evidence of a completed set.
+type Group="quads"|"glutes"|"chest"|"shoulders"|"triceps"|"biceps"|"back"|"hamstrings"|"core";
+function roles(primary:Group[],secondary:Group[],reference:string){
+ return {muscles:[...primary,...secondary],muscleRoles:{primary,secondary,
+  source:"https://www.strengthlog.com/"+reference+"/"}};
+}
 type Metadata={
+ muscleRoles?:ReturnType<typeof roles>["muscleRoles"];
  id:string; name:string; aliases:string[]; muscles:string[];
  requiredEquipmentIds:string[]; optionalEquipmentIds:string[];
  alternatives:{insteadOf:string; equipmentId:string}[];
 };
 type Exercise=Metadata & (
- {type:"machine"; cue:string; video:string; part:string} |
+ {type:"machine"; cue:string; video?:string; part:string} |
  {type:"strength"|"mobility"; pose:number; labels:string[]; cues:string[]; link:string}
 );
 export const exerciseCatalogue:readonly Exercise[]=[
@@ -28,36 +37,48 @@ export const exerciseCatalogue:readonly Exercise[]=[
   requiredEquipmentIds:[],optionalEquipmentIds:[],alternatives:[],
   name:"Standing side bend",aliases:["standing side bends", "standing sideways bend"],pose:3,link:flexibility,
   cues:["Stand with feet hip-width apart and arms by your sides.","Slide one hand down your thigh without twisting. Come back upright."],labels:["Start","Stretch"]},
- {id:"goblet-squat",type:"strength",muscles:["quads", "glutes"],
+ {id:"goblet-squat",type:"strength",...roles(["quads", "glutes"],[],"goblet-squat"),
   requiredEquipmentIds:["dumbbell"],optionalEquipmentIds:[],alternatives:[],
   name:"Goblet squat",aliases:["dumbbell goblet squat", "db goblet squat", "goblet squat (dumbbell)"],pose:0,link:ace+"362/goblet-squat/",labels:["Stand","Squat"],
   cues:["Hold one dumbbell upright at your chest, feet shoulder-width apart.","Keep your elbows tucked and back straight as you squat. Press through both feet to stand."]},
- {id:"flat-dumbbell-bench-press",type:"strength",muscles:["chest", "triceps", "shoulders"],
+ {id:"flat-dumbbell-bench-press",type:"strength",...roles(["chest", "shoulders"],["triceps"],"dumbbell-chest-press"),
   requiredEquipmentIds:["dumbbell-pair", "flat-bench"],optionalEquipmentIds:[],alternatives:[],
   name:"Flat dumbbell bench press",aliases:["dumbbell bench press", "flat db bench press", "dumbbell flat bench press", "dumbbell bench press (flat)"],pose:1,link:ace+"19/chest-press/",labels:["Arms up","Lower"],
   cues:["Lie on a flat bench, feet planted and shoulder blades back and down.","Lower both weights slowly toward mid-chest. Keep wrists straight as you press back up."]},
- {id:"bench-supported-dumbbell-row",type:"strength",muscles:["back", "biceps"],
+ {id:"bench-supported-dumbbell-row",type:"strength",...roles(["back"],["biceps"],"dumbbell-row"),
   requiredEquipmentIds:["dumbbell", "flat-bench"],optionalEquipmentIds:[],alternatives:[],
   name:"Bench supported dumbbell row",aliases:["bench supported single arm dumbbell row", "single arm bench supported dumbbell row", "one arm bench supported dumbbell row", "single arm dumbbell row (bench supported)", "one arm dumbbell row (bench supported)"],pose:2,link:ace+"126/single-arm-row/",labels:["Arm down","Pull"],
   cues:["Support one hand and the same-side knee on the bench. Let the other arm hang.","Draw the elbow back close to your ribs without twisting. Lower slowly."]},
- {id:"dumbbell-romanian-deadlift",type:"strength",muscles:["hamstrings", "glutes"],
+ {id:"dumbbell-romanian-deadlift",type:"strength",...roles(["hamstrings", "glutes"],[],"dumbbell-romanian-deadlift"),
   requiredEquipmentIds:["dumbbell-pair"],optionalEquipmentIds:[],alternatives:[],
   name:"Dumbbell romanian deadlift",aliases:["dumbbell romanian deadlifts", "db romanian deadlift", "dumbbell rdl", "db rdl", "romanian deadlift (dumbbells)", "romanian deadlift (dumbbell)", "dumbbell romanian deadlift (rdl)"],pose:3,link:"https://www.acefitness.org/resources/pros/expert-articles/7963/what-is-the-difference-between-romanian-deadlift-vs-deadlift/",labels:["Stand","Hip hinge"],
   cues:["Start upright with soft knees and the dumbbells close to your thighs.","Send your hips back, keeping your spine neutral. Stop at hamstring tension, then drive your hips forward to stand."]},
- {id:"forearm-plank",type:"strength",muscles:["core"],
+ {id:"forearm-plank",type:"strength",...roles(["core"],[],"plank"),
   requiredEquipmentIds:[],optionalEquipmentIds:["mat"],alternatives:[],
   name:"Forearm plank",aliases:["forearm planks", "front plank", "elbow plank", "plank (forearms)", "plank (forearm)", "plank"],pose:4,link:ace+"32/front-plank/",labels:["Forearm setup","Hold"],
   cues:["Lie face down with elbows under your shoulders, forearms flat and toes tucked.","Brace and lift onto forearms and toes. Keep hips in line with shoulders and heels, then lower slowly."]},
- {id:"leg-press",type:"machine",muscles:["quads", "glutes"],
+ {id:"machine-shoulder-press",type:"machine",...roles(["shoulders"],["triceps"],"machine-shoulder-press"),
+  requiredEquipmentIds:["shoulder-press-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Machine shoulder press",aliases:["shoulder press machine","seated machine shoulder press","seated shoulder press machine","shoulder press (machine)"],
+  cue:"Adjust the seat so you can grip the handles comfortably with your back supported. Press overhead, then lower slowly.",part:"Press up"},
+ {id:"pec-fly",type:"machine",...roles(["chest"],["shoulders"],"pec-deck"),
+  requiredEquipmentIds:["pec-fly-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Pec fly",aliases:["pec deck","pec deck fly","machine chest fly","chest fly machine","seated pec fly"],
+  cue:"Adjust the seat so your upper arms are level with your shoulders. Bring your arms together in front of your chest, then slowly open to a comfortable stretch.",part:"Bring in"},
+ {id:"seated-leg-extension",type:"machine",...roles(["quads"],[],"leg-extension"),
+  requiredEquipmentIds:["leg-extension-machine"],optionalEquipmentIds:[],alternatives:[],
+  name:"Seated leg extension",aliases:["leg extension","leg extensions","seated leg extensions","machine knee extension"],
+  cue:"Line up your knees with the machine pivot. Straighten your knees smoothly without snapping them back, then lower slowly.",part:"Shin pad"},
+ {id:"leg-press",type:"machine",...roles(["quads", "glutes"],[],"leg-press"),
   requiredEquipmentIds:["leg-press-machine"],optionalEquipmentIds:[],alternatives:[],
   name:"Leg press",aliases:["seated leg press"],cue:"Set feet shoulder-width apart. Press the platform away and stop before your knees lock.",video:"leg-press/vid-20084684",part:"Footplate"},
- {id:"chest-press",type:"machine",muscles:["chest", "shoulders", "triceps"],
+ {id:"chest-press",type:"machine",...roles(["chest", "shoulders"],["triceps"],"machine-chest-press"),
   requiredEquipmentIds:["chest-press-machine"],optionalEquipmentIds:[],alternatives:[],
   name:"Chest press",aliases:["seated chest press"],cue:"Set handles at or just below shoulder height. Press forward with a steady back and soft elbows.",video:"chest-press/vid-20084687",part:"Handles"},
- {id:"lat-pulldown",type:"machine",muscles:["back", "biceps"],
+ {id:"lat-pulldown",type:"machine",...roles(["back"],["biceps"],"lat-pulldown-with-pronated-grip"),
   requiredEquipmentIds:["lat-pulldown-machine"],optionalEquipmentIds:[],alternatives:[],
   name:"Lat pulldown",aliases:["lat pull down"],cue:"Grip just outside shoulder width. Slowly draw the bar down toward your chest.",video:"lat-pull-down/vid-20084683",part:"Bar"},
- {id:"seated-row",type:"machine",muscles:["back", "biceps"],
+ {id:"seated-row",type:"machine",...roles(["back"],["biceps"],"seated-machine-row"),
   requiredEquipmentIds:["seated-row-machine"],optionalEquipmentIds:[],alternatives:[],
   name:"Seated row",aliases:["seated cable row"],cue:"Start with arms extended. Draw the handle toward your waist, then return slowly.",video:"seated-row/vid-20084688",part:"Cable grip"},
 ];
@@ -76,6 +97,10 @@ export function resolveExercise(name:unknown,id?:unknown){
  if(direct)return direct;
  const machine=byName.get(key.replace(/^machine | machine$/g,""));
  return machine?.type==="machine"?machine:undefined;
+}
+
+export function resolveMuscleRoles(name:unknown,id?:unknown){
+ return resolveExercise(name,id)?.muscleRoles;
 }
 
 export function planExercise({title,details:d}:RecordItem){

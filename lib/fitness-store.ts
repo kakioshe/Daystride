@@ -23,7 +23,61 @@ function validMealStamp(value:unknown){
  const match=timestampPattern.exec(value);
  return !!match&&Number.isFinite(Date.parse(value))&&new Date(match[1]).toISOString().slice(0,10)===match[1];
 }
+// New writes only. Keep historical imports, backup round trips and reads lossless.
+function validateDetails({kind,details:d}:RecordItem){
+ if(kind!=="plan"&&kind!=="workout"&&kind!=="meal")return;
+ const text=(v:unknown)=>typeof v==="string"&&!!v.trim();
+ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+ if(d.status!=null&&!text(d.status))throw Error("Invalid status");
+ for(const time of [d.startTime,d.endTime])
+  if(time!=null&&(typeof time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))
+   throw Error("Use HH:mm for startTime and endTime");
+ if(kind==="meal"||d.category==="meal"){
+  const v=d.portionFraction;
+  if(v!=null){
+   const raw=typeof v==="string"?v.trim():"";
+   const pair=raw.match(/^(\d+)\s*\/\s*(\d+)$/);
+   const n=typeof v==="number"?v:pair?Number(pair[1])/Number(pair[2]):
+    /^(?:\d+|\d*\.\d+)$/.test(raw)?Number(raw):NaN;
+   if(!(n>0&&n<=1))throw Error("portionFraction must be greater than zero and at most one");
+  }
+  return;
+ }
+ if(d.workoutIds!=null&&(!Array.isArray(d.workoutIds)||!d.workoutIds.every(text)))
+  throw Error("workoutIds must contain nonblank IDs");
+ const amount=(v:unknown,integer=false)=>v==null||(typeof v==="number"&&Number.isFinite(v)&&v>=0&&(!integer||Number.isSafeInteger(v)));
+ // Planned prescriptions also support free text such as "8–10".
+ const count=(v:unknown)=>amount(v,true)||(kind==="plan"&&text(v)&&!/^\s*-\d/.test(String(v)));
+ function metrics(item:Record<string,unknown>){
+  const reps=Array.isArray(item.reps)?item.reps:[item.reps];
+  if(!reps.every(count)||![item.repsMin,item.repsMax].every(count))throw Error("Invalid reps");
+  const loads=Array.isArray(item.kg)?item.kg:[item.kg];
+  if(!loads.every(v=>amount(v))||!amount(item.machineLevel,true))throw Error("Invalid load or machine level");
+ }
+ function exercise(item:Record<string,unknown>){
+  metrics(item);
+  if(!Array.isArray(item.sets)&&!count(item.sets))throw Error("Invalid sets");
+  for(const list of [Array.isArray(item.sets)?item.sets:null,item.setDetails]){
+   if(list==null)continue;
+   if(!Array.isArray(list))throw Error("Invalid sets");
+   for(const set of list){
+    if(!object(set))throw Error("Invalid sets");
+    metrics(set);
+   }
+  }
+ }
+ exercise(d);
+ if(d.exercises!=null){
+  for(const item of Array.isArray(d.exercises)?d.exercises:[d.exercises]){
+   if(text(item))continue;
+   if(!object(item)||(item.name!=null&&!text(item.name))||(item.exerciseId!=null&&!text(item.exerciseId)))
+    throw Error("Invalid exercise details");
+   exercise(item);
+  }
+ }
+}
 export async function saveRecord(input:any){const r=validate(input);
+ validateDetails(r);
  if(r.kind==="meal"){
   const old=await db().prepare("SELECT kind,details FROM records WHERE id=?").bind(r.id).first<{kind:string,details:string}>();
   const previous=old?.kind==="meal"?JSON.parse(old.details||"{}"):null;
@@ -33,13 +87,62 @@ export async function saveRecord(input:any){const r=validate(input);
   if(previous?.loggedAt&&!r.details.loggedAt){r.details={...r.details,loggedAt:previous.loggedAt,loggedAtSource:previous.loggedAtSource}}
   else if(!old&&!r.details.loggedAt){r.details={...r.details,loggedAt:r.updated,loggedAtSource:"database first save"}}
  }
- await db().prepare("INSERT INTO records (id,date,kind,title,value,details,updated) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date=excluded.date,kind=excluded.kind,title=excluded.title,value=excluded.value,details=excluded.details,updated=excluded.updated").bind(r.id,r.date,r.kind,r.title,r.value,JSON.stringify(r.details),r.updated).run();return r}
+ const d=r.details,event=d.calendarEventId??d.eventId;
+ const identifier=(v:unknown)=>typeof v==="string"&&!!v.trim();
+ // The guard and write share a single SQLite statement to avoid a read/write race.
+ // Neither a legacy calendarId alone nor a series or title identifies an event.
+ const guard=r.kind==="plan"&&d.status==="scheduled"&&!d.superseded&&!d.allDay&&
+  ["event","work"].includes(d.category)&&identifier(d.calendarId)&&identifier(event)&&
+  d.startTime!=null&&(d.occurrenceId==null||identifier(d.occurrenceId));
+ const source=guard?`SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (
+   SELECT 1 FROM records WHERE kind='plan' AND date=? AND id<>?
+    AND json_extract(details,'$.status')='scheduled'
+    AND json_extract(details,'$.category') IN ('event','work')
+    AND COALESCE(json_extract(details,'$.superseded'),0)=0
+    AND COALESCE(json_extract(details,'$.allDay'),0)=0
+    AND json_extract(details,'$.calendarId')=?
+    AND COALESCE(json_extract(details,'$.calendarEventId'),json_extract(details,'$.eventId'))=?
+    AND json_extract(details,'$.occurrenceId') IS ?
+    AND json_extract(details,'$.startTime')=?
+  )`:"VALUES (?,?,?,?,?,?,?)";
+ const sql=`INSERT INTO records (id,date,kind,title,value,details,updated) ${source}
+  ON CONFLICT(id) DO UPDATE SET date=excluded.date,kind=excluded.kind,title=excluded.title,
+  value=excluded.value,details=excluded.details,updated=excluded.updated`;
+ const values=[r.id,r.date,r.kind,r.title,r.value,JSON.stringify(d),r.updated];
+ if(guard){
+  const saved=await db().prepare(sql+" RETURNING id").bind(...values,r.date,r.id,d.calendarId,event,d.occurrenceId??null,d.startTime).first();
+  if(!saved)throw Error("Calendar occurrence already scheduled. Query and reuse the existing record ID.");
+ }else await db().prepare(sql).bind(...values).run();
+ return r;
+}
 export async function removeRecord(id:string){if(!id)throw Error("id required");await db().prepare("DELETE FROM records WHERE id=?").bind(id).run();return {deleted:id}}
 export async function restoreRecords(items:any[]){
  if(!Array.isArray(items)||items.length>5000)throw Error("Provide up to 5000 records");
- const rows=items.map(validate);
+ const rows=items.map((item,index)=>{
+  if(typeof item?.id!=="string"||!item.id.trim())throw Error("Backup record "+(index+1)+" requires a nonblank ID");
+  const row=validate(item);
+  if(item.updated!=null&&!validMealStamp(item.updated))
+   throw Error("Backup record "+(index+1)+" requires a valid updated timestamp with timezone");
+  return {...row,updated:item.updated??null};
+ });
  if(new Set(rows.map(r=>r.id)).size!==rows.length)throw Error("Duplicate backup IDs");
- for(let i=0;i<rows.length;i+=50){await db().batch(rows.slice(i,i+50).map(r=>db().prepare("INSERT INTO records(id,date,kind,title,value,details,updated) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date=excluded.date,kind=excluded.kind,title=excluded.title,value=excluded.value,details=excluded.details,updated=excluded.updated").bind(r.id,r.date,r.kind,r.title,r.value,JSON.stringify(r.details),r.updated)))}return {count:rows.length}}
+ if(!rows.length)return {count:0};
+ // D1 batch is one transaction and one invocation query. Never split it.
+ // Legacy inserts require a storage timestamp. Keep prior edits on conflict
+ // and never infer loggedAt or other activity timestamps from restore time.
+ const database=db(),restoredAt=new Date().toISOString();
+ const sql=`INSERT INTO records(id,date,kind,title,value,details,updated)
+  VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+  date=excluded.date,kind=excluded.kind,title=excluded.title,value=excluded.value,
+  details=excluded.details,updated=COALESCE(?,records.updated)`;
+ try{
+  await database.batch(rows.map(r=>database.prepare(sql).bind(
+   r.id,r.date,r.kind,r.title,r.value,JSON.stringify(r.details),r.updated??restoredAt,r.updated)));
+ }catch{
+  throw Error("Backup restore could not be confirmed. Check the records before retrying.");
+ }
+ return {count:rows.length};
+}
 
 export async function ensureMigration(){
  const e=env as unknown as Record<string,string|undefined>,n=Number(e.DAYSTRIDE_IMPORT_COUNT||"0");

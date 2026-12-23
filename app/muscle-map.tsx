@@ -4,13 +4,14 @@ import {muscleNames,plannedCoverage} from "../lib/training";
 export {muscleNames};
 export function muscleScore(workouts:RecordItem[]){return Object.fromEntries(muscleNames.map(m=>[m,workouts.reduce((n,w)=>n+(Array.isArray(w.details.muscles)&&w.details.muscles.includes(m)?1:0),0)])) as Record<string,number>}
 const colors=["#E3E9E5","#f7d8bd","#efab79","#e97743","#c54b29","#923221"];
-export default function MuscleMap({workouts,day,date}:{workouts:RecordItem[],day:RecordItem[],date:string}){
+export default function MuscleMap({workouts,day,date}:{workouts:RecordItem[],day?:RecordItem[],date:string}){
  const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{
+  if(!day)return;
   const timer=window.setInterval(()=>setNow(new Date()),30000);
   return ()=>window.clearInterval(timer);
- },[]);
- const {targets,unknown}=plannedCoverage(day,date,now);
+ },[!!day]);
+ const {targets,unknown}=day?plannedCoverage(day,date,now):{targets:new Set<string>(),unknown:false};
  const outline=(m:string)=>targets.has(m)?{stroke:"#1249a3",strokeWidth:2.5,strokeDasharray:"5 2"}:{};
  const data=muscleScore(workouts),max=Math.max(...Object.values(data),1);
  const color=(m:string)=>colors[data[m]?Math.max(1,Math.ceil(data[m]/max*5)):0];

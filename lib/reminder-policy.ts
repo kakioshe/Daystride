@@ -1,8 +1,7 @@
 import type {RecordItem} from "./fitness";
 
 // Brisbane has a fixed UTC+10 offset; dates and times stored in Daystride are local.
-export const LEAD_MINUTES = 10;
-export const LATE_WINDOW_MS = 3 * 60_000;
+export const LOOKAHEAD_MS = 20 * 60_000;
 export const DEFAULT_PREFERENCES = {enabled: true, categories: ["event","work","activity","training","meal"], showTitle: false};
 export type Preferences = typeof DEFAULT_PREFERENCES;
 export function validatePreferences(input: unknown, old: Preferences = DEFAULT_PREFERENCES): Preferences {
@@ -21,8 +20,8 @@ export function reminderFor(record: RecordItem, now: number, prefs: Preferences)
       !/^\d{4}-\d{2}-\d{2}$/.test(record.date)) return null;
   const start = Date.parse(record.date + "T" + d.startTime + ":00+10:00");
   if (!Number.isFinite(start)) return null;
-  const due = start - LEAD_MINUTES*60_000;
-  if (now < due || now >= start || now - due >= LATE_WINDOW_MS) return null;
+  const due = start - LOOKAHEAD_MS;
+  if (!Number.isFinite(now) || now < due || now >= start) return null;
   return {due: new Date(due).toISOString(), start, key: record.id + ":" + new Date(start).toISOString(),
     date: record.date, title: prefs.showTitle ? record.title.slice(0,120) : "Upcoming activity",
     body: "Scheduled for " + d.startTime + " (Brisbane time)."};

@@ -236,3 +236,70 @@ main{padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(72px + var(--d
 .meal-chronological .meal-detail{margin-left:97px}
 .meal-eaten-time{font-size:13px;color:#53776a;margin:0 0 9px}
 @media(max-width:420px){.meal-chronological .meal-detail{margin-left:0;position:relative;z-index:2}}
+
+.notification-actions {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:12px;
+ margin-block:16px 20px;
+}
+.notification-actions button {
+ width:100%;
+ min-width:0;
+ min-height:48px;
+ margin:0;
+ justify-content:center;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+.notification-actions svg {flex-shrink:0}
+.notification-panel, .notification-panel button {
+ scroll-margin-top:calc(16px + env(safe-area-inset-top,0px));
+ scroll-margin-bottom:calc(80px + var(--dock-safe));
+}
+@media (min-width:520px) {
+ .notification-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .notification-actions .primary {grid-column:1/-1}
+}
+
+.timeline-label .timeline-session {
+ display:-webkit-box;
+ -webkit-box-orient:vertical;
+ -webkit-line-clamp:2;
+ overflow:hidden;
+ overflow-wrap:anywhere;
+ min-width:0;
+}
+
+.set-points{margin-block:16px;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.set-points h3{font-size:16px;margin:0}
+.set-points p{font-size:13px;color:#425f53;margin:5px 0}
+.set-points table{table-layout:fixed;width:100%;font-variant-numeric:tabular-nums;text-align:center}
+.set-points th:first-child{text-align:left;text-transform:capitalize;width:38%}
+.set-points td,.set-points th{padding:3px 0}
+.set-points span{display:inline-block;border-radius:6px;min-width:3em;padding:3px 6px;font-weight:600;text-align:center}
+.point-key{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}
+
+.set-points th button{display:flex;align-items:center;gap:4px;min-height:44px;width:100%;border:0;padding:0;background:transparent;text-align:left;font-weight:600;text-transform:capitalize;color:#16594e}
+.set-points th button i{font-style:normal}
+.set-points td.muscle-comparison{text-align:left;font-size:13px;padding:8px 10px;background:#eef3f0;color:#30493e;border-radius:8px}
+
+.exercise-history{font-size:14px;overflow-wrap:anywhere;line-height:1.45}
+.exercise-history summary{cursor:pointer;min-height:44px;padding-block:11px;font-weight:600}
+.exercise-history>summary{font-size:17px}
+.exercise-history select{display:block;width:100%;min-width:0;font-size:16px;min-height:44px;margin:8px 0 12px}
+.exercise-history p,.exercise-history small{display:block;margin:4px 0;color:#435f54;font-size:13px}
+.session-result{border-top:1px solid #d5e1db;padding-block:6px;margin-top:6px;font-variant-numeric:tabular-nums}
+
+.set-points summary{cursor:pointer;min-height:44px;padding-block:12px;font-weight:600;color:#16594e}
+.workout-result{margin-top:4px;font-size:14px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.workout-clock{min-width:0;overflow-wrap:anywhere;padding-top:2px}
+.workout-clock strong{font-size:13px}
+.workout-row .record-content{overflow-wrap:anywhere}
+.workout-row .record-notes summary{max-width:100%}
+.nutrition-coverage{margin:8px 0;font-size:14px}
+.nutrition-coverage>div,.nutrition-coverage dd{display:flex;align-items:baseline;gap:5px 10px;flex-wrap:wrap;justify-content:space-between;margin:0}
+.nutrition-coverage>div{padding:6px 0;border-top:1px solid #e6ede8}
+.nutrition-coverage small{color:#425f53;font-size:12px}
+.meal-portion{overflow-wrap:anywhere;margin-bottom:12px}
+.meal-portion summary{font-size:14px;font-weight:600;cursor:pointer;min-height:44px;padding-block:12px}

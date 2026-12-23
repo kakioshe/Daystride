@@ -38,3 +38,11 @@ test("one row per synced occurrence, preferring completion and preserving distin
     assert.deepEqual(visibleTimelineRows([...rows, other], date, clock), [done, other]);
   }
 });
+
+test("inactive recurring copies cannot displace an active routine before deduplication",()=>{
+ const slot={seriesId:"fixture",startTime:"15:00",endTime:"16:00"};
+ const active=plan("active",slot),later=plan("later",{...slot,startTime:"17:00",endTime:"18:00"});
+ const stale=[plan("old",{...slot,status:"superseded"}),plan("removed",{...slot,status:"cancelled"}),plan("flag",{...slot,superseded:true})];
+ for(const rows of [[...stale,active,later],[active,...stale,later]])
+  assert.deepEqual(visibleTimelineRows(rows,date,clock).map(r=>r.id),["active","later"]);
+});
