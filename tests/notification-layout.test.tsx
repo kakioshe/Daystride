@@ -26,3 +26,12 @@ test("phone actions stack with space for touch and the fixed dock",()=>{
  assert.match(base,/scroll-margin-bottom:calc\(80px \+ var\(--dock-safe\)\)/);
  assert.match(base,/safe-area-inset-top/);
 });
+
+test("dock and content share a bounded bottom inset even after standalone resize",()=>{
+ const css=readFileSync(new URL("../app/globals.css",import.meta.url),"utf8");
+ assert.match(css,/\.bottomdock\{position:fixed;bottom:0;left:0;right:0/);
+ assert.ok(css.includes("--dock-safe:clamp(6px,env(safe-area-inset-bottom,0px),40px)"));
+ assert.ok(css.includes("@media (display-mode:standalone){:root{--dock-safe:clamp(28px,env(safe-area-inset-bottom,0px),40px)"));
+ assert.ok(css.includes(".bottomdock{padding-bottom:var(--dock-safe)}"));
+ assert.ok(css.includes("padding-bottom:calc(72px + var(--dock-safe))"));
+});

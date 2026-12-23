@@ -206,8 +206,8 @@ main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 .meal-plan-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.35;margin-top:5px;font-size:13px}
 
 /* Keep the fixed dock clear of the iOS home indicator in standalone mode. */
-:root{--dock-safe:max(6px,env(safe-area-inset-bottom,0px))}
-@media (display-mode:standalone){:root{--dock-safe:max(28px,env(safe-area-inset-bottom,0px))}}
+:root{--dock-safe:clamp(6px,env(safe-area-inset-bottom,0px),40px)}
+@media (display-mode:standalone){:root{--dock-safe:clamp(28px,env(safe-area-inset-bottom,0px),40px)}}
 main{padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(72px + var(--dock-safe))}
 .bottomdock{padding-bottom:var(--dock-safe)}
 .bottomdock .bottomnav{padding-top:4px;padding-bottom:4px}
