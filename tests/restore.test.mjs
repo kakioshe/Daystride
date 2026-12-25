@@ -26,7 +26,7 @@ const hooks = registerHooks({
     const stub = source => ({shortCircuit:true, url:"data:text/javascript," + encodeURIComponent(source)});
     if (specifier === "cloudflare:workers") return stub("export const env = {DB:globalThis.fixtureDB}");
     if (specifier === "../../lib/push-store") return stub("export const getPushStatus=null, updatePrefs=null");
-    if (specifier.endsWith("/lib/fitness-store") || specifier === "./fitness") return next(specifier + ".ts", context);
+    if (specifier === "../../lib/technique" || specifier.endsWith("/lib/fitness-store") || specifier === "./fitness") return next(specifier + ".ts", context);
     return next(specifier, context);
   }
 });

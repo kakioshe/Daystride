@@ -19,6 +19,7 @@ globalThis.discoveryEnv={DAYSTRIDE_IMPORT_COUNT:"1",DAYSTRIDE_IMPORT_0:JSON.stri
  batch(statements){batches++;return statements.map(s=>s.run())}
 }};
 const hooks=registerHooks({resolve(name,context,next){
+ if(name==="../../lib/technique")return next(name+".ts",context);
  const stub=source=>({shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent(source)});
  if(name==="cloudflare:workers")return stub("export const env=globalThis.discoveryEnv");
  if(name==="../../lib/push-store")return stub("export const getPushStatus=null,updatePrefs=null");

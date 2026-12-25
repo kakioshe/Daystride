@@ -115,6 +115,22 @@ export function resolveExercise(name:unknown,id?:unknown){
  return machine?.type==="machine"?machine:undefined;
 }
 
+// Resolve each supplied field independently. A stale ID must never override a different movement.
+export function catalogueMatch({name,exerciseId}:{name?:string;exerciseId?:string}){
+ const named=name===undefined?undefined:resolveExercise(name);
+ const identified=exerciseId===undefined?undefined:resolveExercise(null,exerciseId);
+ const guide=identified??named;
+ if(!guide||(name!==undefined&&named!==guide)||(exerciseId!==undefined&&identified!==guide))
+  return {match:"unresolved",illustration:null,instructions:false};
+ const {id,muscles,requiredEquipmentIds,optionalEquipmentIds,alternatives}=guide;
+ const paired=guide.type!=="machine"&&Number.isInteger(guide.pose)&&guide.pose>=0&&
+  guide.pose<=(guide.type==="mobility"?8:4)&&guide.labels.length===2;
+ return {match:name===undefined?"id":normalize(name)===normalize(guide.name)?"exact":"alias",
+  exerciseId:id,name:guide.name,muscles,requiredEquipmentIds,optionalEquipmentIds,alternatives,
+  illustration:guide.type==="machine"?"equipment-diagram":paired?"paired-poses":null,
+  instructions:guide.type==="machine"?!!guide.cue.trim():guide.cues.some(c=>!!c.trim())};
+}
+
 export function resolveMuscleRoles(name:unknown,id?:unknown){
  return resolveExercise(name,id)?.muscleRoles;
 }

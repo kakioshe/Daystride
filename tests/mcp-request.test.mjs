@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 
 const hooks=registerHooks({resolve(name,context,next){
+ if(name==="../../lib/technique")return next(name+".ts",context);
  const stub=code=>({shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent(code)});
  if(name==="../../lib/fitness-store")return stub(`
   export const ensureMigration=()=>globalThis.fixtureCalls++,
@@ -50,4 +51,37 @@ test("normal calls preserve IDs and still require the authenticated owner",async
   assert.deepEqual(await response.json(),{jsonrpc:"2.0",id,result:{content:[{type:"text",text:"[]"}]}});
  }
  assert.equal(globalThis.fixtureCalls,3);
+});
+
+test("owner guide lookup reuses matching warm-ups in order without migration",async()=>{
+ globalThis.fixtureCalls=0;
+ const name="lookup_exercise_guides";
+ const lookup=async(exercises,owner=true)=>(await request(JSON.stringify({...call,params:{name,arguments:{exercises}}}),owner)).json();
+ const list=await (await request(JSON.stringify({id:1,method:"tools/list"}))).json();
+ assert.equal(list.result.tools.find(t=>t.name===name).annotations.readOnlyHint,true);
+ const items=[{name:"Ankle circles"},{name:"Standing calf raises"},{name:"Standing hip circles"},
+  {name:"Marching in place"},{exerciseId:"easy-walking"},{name:"Shoulder roll",exerciseId:"shoulder-rolls"}];
+ assert.equal((await lookup(items,false)).result.isError,true);
+ const {results,coverage}=JSON.parse((await lookup(items)).result.content[0].text);
+ assert.deepEqual(coverage,{requested:6,matched:6,illustratedWithInstructions:6});
+ assert.deepEqual(results.map(r=>r.exerciseId),["ankle-circles","standing-calf-raise","standing-hip-circles","march-in-place","easy-walking","shoulder-rolls"]);
+ assert.deepEqual(results.map(r=>r.match),["exact","alias","exact","alias","id","alias"]);
+ assert.ok(results.every(r=>r.illustration==="paired-poses"&&r.instructions));
+ assert.deepEqual(results[0].requiredEquipmentIds,["chair"]);
+ assert.deepEqual(results[5].muscles,["shoulders"]);
+ const machine=JSON.parse((await lookup([{name:"Leg press"}])).result.content[0].text);
+ assert.equal(machine.results[0].illustration,"equipment-diagram");
+ assert.equal(globalThis.fixtureCalls,0);
+});
+test("ambiguous variants and conflicts remain unresolved and lookup bounds precede DB access",async()=>{
+ globalThis.fixtureCalls=0;
+ const lookup=async exercises=>(await request(JSON.stringify({...call,params:{name:"lookup_exercise_guides",arguments:{exercises}}}))).json();
+ const rows=[{name:"row"},{name:"Weighted ankle circles"},{name:"Unknown",exerciseId:"shoulder-rolls"},
+  {name:"Shoulder rolls",exerciseId:"standing-side-bend"},{name:"Shoulder rolls",exerciseId:"unknown"}];
+ const {coverage,results}=JSON.parse((await lookup(rows)).result.content[0].text);
+ assert.equal(coverage.matched,0);
+ for(const r of results)assert.deepEqual(r,{match:"unresolved",illustration:null,instructions:false});
+ for(const bad of [[],[{}],[null],[{name:" "}],[{name:"x".repeat(121)}],Array(21).fill(rows[0])])
+  assert.equal((await lookup(bad)).error.code,-32602);
+ assert.equal(globalThis.fixtureCalls,0);
 });

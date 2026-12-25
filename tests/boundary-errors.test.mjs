@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 
 const hooks=registerHooks({resolve(name,context,next){
+ if(name==="../../lib/technique")return next(name+".ts",context);
  const stub=code=>({shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent(code)});
  if(name.endsWith("/lib/fitness-store"))return stub(`
   export function ensureMigration(){if(globalThis.discoveryFailure)throw globalThis.discoveryFailure}
