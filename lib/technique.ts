@@ -18,9 +18,25 @@ type Metadata={
 };
 type Exercise=Metadata & (
  {type:"machine"; cue:string; video?:string; part:string} |
- {type:"strength"|"mobility"; pose:number; labels:string[]; cues:string[]; link:string}
+ {type:"strength"|"mobility"; pose:number; labels:string[]; cues:string[]; link?:string}
 );
 export const exerciseCatalogue:readonly Exercise[]=[
+ // Unloaded warm-up variants use the non-scoring mobility guides.
+ {id:"ankle-circles",name:"Ankle circles",aliases:["ankle circle","seated ankle circles"],type:"mobility",pose:4,
+  muscles:["calves"],requiredEquipmentIds:["chair"],optionalEquipmentIds:[],alternatives:[],
+  labels:["Lift foot","Circle toes"],cues:["Sit tall on a steady chair and lift one foot clear of the floor.","Keep the knee still. Trace small circles with your toes, reverse, then switch feet."]},
+ {id:"standing-calf-raise",name:"Standing calf raise",aliases:["standing calf raises","standing bodyweight calf raises"],type:"mobility",pose:5,
+  muscles:["calves"],requiredEquipmentIds:[],optionalEquipmentIds:["wall"],alternatives:[],
+  labels:["Heels down","Rise"],cues:["Stand with feet hip-width apart. Use a wall for balance if needed.","Lift both heels evenly, keeping weight over the balls of your feet. Lower slowly."]},
+ {id:"standing-hip-circles",name:"Standing hip circles",aliases:["standing hip circle","standing pelvic circles"],type:"mobility",pose:6,
+  muscles:["glutes","core"],requiredEquipmentIds:[],optionalEquipmentIds:[],alternatives:[],
+  labels:["Centre","Circle hips"],cues:["Stand with feet apart, knees soft and hands on hips.","Keep both feet planted. Move your pelvis in a small smooth circle, then reverse."]},
+ {id:"march-in-place",name:"March in place",aliases:["marching in place","march on the spot","marching on the spot"],type:"mobility",pose:7,
+  muscles:["quads","calves"],requiredEquipmentIds:[],optionalEquipmentIds:[],alternatives:[],
+  labels:["Stand tall","Lift knee"],cues:["Stand tall with elbows bent and shoulders relaxed.","Lift one knee as the opposite arm swings forward. Step down softly and alternate in place."]},
+ {id:"easy-walking",name:"Easy walking",aliases:["easy walk","walking at an easy pace"],type:"mobility",pose:8,
+  muscles:["calves","glutes"],requiredEquipmentIds:[],optionalEquipmentIds:[],alternatives:[],
+  labels:["Step","Roll through"],cues:["Look ahead and take relaxed steps at a comfortable pace.","Roll through the front foot as the back heel lifts. Let your arms swing naturally."]},
  {id:"wall-calf-stretch",type:"mobility",muscles:["calves"],
   requiredEquipmentIds:["wall"],optionalEquipmentIds:[],alternatives:[],
   name:"Wall calf stretch",aliases:["calf stretch against wall", "standing wall calf stretch"],pose:0,link:flexibility,

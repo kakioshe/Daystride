@@ -50,3 +50,22 @@ test("direct plan IDs and ID-only rows reuse stored guides",()=>{
  assert.match(render({exercises:[{exerciseId:"wall-calf-stretch"}]}),/Wall calf stretch.*NHS guide/);
  assert.doesNotMatch(render({exerciseId:"unknown"}),/<details/);
 });
+
+import {TrainingPlans} from "../app/dashboard";
+test("Training renders five warm-up movements and a cooldown with paired poses",()=>{
+ const date="2099-01-01";
+ const details={category:"training",status:"planned",warmup:[
+  {name:"Ankle circles",reps:6,perDirection:true,equipment:"Chair",muscles:["calves"]},
+  {name:"Standing calf raises"},{name:"Standing hip circles"},{name:"Marching in place"},{name:"Shoulder rolls"}],
+  cooldown:{exerciseId:"easy-walking",minutes:3}};
+ const html=renderToStaticMarkup(<TrainingPlans date={date} records={[{date,kind:"plan",id:"fixture",title:"Practice",details,value:null}]}/>);
+ assert.match(html,/6 reps · each direction.*Chair · calves.*Cooldown.*Easy walking · 3 min/);
+ const guides=html.match(/<details.*?<\/details>/g)??[];
+ assert.equal(guides.length,6);
+ for(const guide of guides){
+  const poses=guide.match(/<svg.*?<\/svg>/g)??[];
+  assert.equal(poses.length,2);
+  assert.notEqual(poses[0],poses[1]);
+ }
+ assert.doesNotMatch(render({warmup:["Weighted ankle circles",{name:"Shoulder rolls",exerciseId:"standing-side-bend"}]}),/<svg/);
+});

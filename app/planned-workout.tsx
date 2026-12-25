@@ -17,8 +17,9 @@ function prescription(item:Item){
   item.perSide===true&&"each side",item.perDirection===true&&"each direction"].filter(Boolean).join(" · ");
 }
 function items(value:unknown):Item[]{
- return (Array.isArray(value)?value:[value]).map(v=>typeof v==="string"?{name:v}:v).filter(v=>text(v?.name));
+ return (Array.isArray(value)?value:[value]).map(v=>typeof v==="string"?{name:v}:v?.exerciseId&&!text(v.name)?{...v,name:resolveExercise(null,v.exerciseId)?.name}:v).filter(v=>text(v?.name));
 }
+function labels(v:unknown){return Array.isArray(v)?v.map(text).filter(Boolean).join(", "):text(v)}
 function phase(label:string,value:unknown){
  const rows=items(value);
  if(!rows.length)return null;
@@ -27,13 +28,17 @@ function phase(label:string,value:unknown){
   {rows.map((r,i)=>{
    const min=amount(r.durationMinutes??r.minutes),sec=amount(r.durationSeconds??r.seconds);
    const duration=min?min+" min":sec?sec+" s":text(r.duration);
-   return <div key={i}>{text(r.name)}{duration&&" · "+duration}</div>;
+   const info=[labels(r.equipment),labels(r.muscles)].filter(Boolean).join(" · ");
+   return <div key={i}>{[text(r.name),duration,prescription(r)].filter(Boolean).join(" · ")}
+    {info&&<div><small>{info}</small></div>}
+    {text(r.cue)&&<div>{text(r.cue)}</div>}
+    <MobilityGuide name={text(r.name)} exerciseId={r.exerciseId} cue={text(r.cue)}/>
+   </div>;
   })}
  </div>;
 }
 export default function PlannedWorkout({plan,time}:{plan:RecordItem,time:string}){
- const d=plan.details,rows=items(Array.isArray(d.exercises)?d.exercises.map(r=>
-  r?.exerciseId&&!text(r.name)?{...r,name:resolveExercise(null,r.exerciseId)?.name}:r):d.exercises);
+ const d=plan.details,rows=items(d.exercises);
  const single=rows.length?undefined:planExercise(plan);
  const type=d.trainingType==="mobility"?"Mobility":d.trainingType==="strength"?"Strength":"";
  const native=Array.isArray(d.sessionNotes)?d.sessionNotes.map(text).filter(Boolean):[];
