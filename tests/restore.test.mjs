@@ -34,6 +34,7 @@ const hooks = registerHooks({
 });
 const {POST} = await import("../app/mcp/route.ts");
 const {GET}=await import("../app/api/records/route.ts");
+const {GET:labels}=await import("../app/api/profile-labels/route.ts");
 hooks.deregister();
 delete globalThis.fixtureDB;
 
@@ -277,4 +278,25 @@ test("scoped export round trip rejects mixed, shared and stale backups before an
   for(const args of [scope,{profileId:"secondary"},{expectedProfileId:"secondary"}])
    assert.match((await call(name,args)).content[0].text,/Invalid profile|Profile mismatch/);
  }
+});
+
+test("owner-only selector labels use the guarded record in each profile",async()=>{
+ const read=(owner=true)=>labels(new Request("https://example.test/api/profile-labels",{headers:owner?{"oai-authenticated-user-id":"fixture"}:{}}));
+ assert.equal((await read(false)).status,401);
+ const fallback={primary:"Primary",secondary:"Secondary"};
+ assert.deepEqual(await (await read()).json(),fallback);
+ const save=(profileId,displayName,expectedProfileId=profileId)=>call("upsert_fitness_record",{
+  profileId,expectedProfileId,id:"profile-display-name",kind:"profile",date:"2028-01-01",
+  title:"Label",details:{displayName,notes:"excluded fixture"}});
+ for(const value of ["","<tag>","X".repeat(33),"A\nB","A\u202eB",false,"Secondary"])
+  assert.ok((await save("primary",value)).isError);
+ assert.ok((await save("secondary","Group B","primary")).isError);
+ assert.ok(!(await save("primary","Group A")).isError);
+ assert.deepEqual(await (await read()).json(),{...fallback,primary:"Group A"});
+ assert.ok(!(await save("secondary","Group B")).isError);
+ const result=await read();
+ assert.match(result.headers.get("cache-control"),/no-store/);
+ assert.deepEqual(await result.json(),{primary:"Group A",secondary:"Group B"});
+ await save("secondary","group a");
+ assert.deepEqual(await (await read()).json(),fallback);
 });

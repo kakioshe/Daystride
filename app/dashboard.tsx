@@ -311,12 +311,24 @@ export function dashboardRefresh(profile:ProfileId,setRecords:(rows:RecordItem[]
 
 export default function Dashboard(){
  const pwa=useDaystridePwa();
+ const [labels,setLabels]=useState({primary:"Primary",secondary:"Secondary"});
+ useEffect(()=>{
+  const request=new AbortController();
+  void fetch("/api/profile-labels",{cache:"no-store",signal:request.signal})
+   .then(async response=>{
+    if(!response.ok)return;
+    const data=await response.json() as Partial<Record<ProfileId,unknown>>;
+    if(!request.signal.aborted&&typeof data?.primary==="string"&&typeof data.secondary==="string")
+     setLabels({primary:data.primary,secondary:data.secondary});
+   }).catch(()=>{/* Keep generic labels offline. */});
+  return ()=>request.abort();
+ },[]);
  const [profile,setProfile]=useState<ProfileId>("primary");
  // Remount the entire record consumer tree, including charts and open details.
- return <ProfileDashboard key={profile} profile={profile} pwa={pwa} select={setProfile}/>;
+ return <ProfileDashboard labels={labels} key={profile} profile={profile} pwa={pwa} select={setProfile}/>;
 }
 
-function ProfileDashboard({profile,select,pwa}:{profile:ProfileId,select:(id:ProfileId)=>void,pwa:ReturnType<typeof useDaystridePwa>}){
+function ProfileDashboard({profile,select,pwa,labels}:{labels:Record<ProfileId,string>,profile:ProfileId,select:(id:ProfileId)=>void,pwa:ReturnType<typeof useDaystridePwa>}){
  const [todayTab,setTodayTab]=useState("Overview");
  const selectTodayTab=(t:string)=>{setTodayTab(t);window.scrollTo({top:0,behavior:"instant"})};
  const selectTab=(t:string)=>{setTab(t);window.scrollTo({top:0,behavior:"instant"})};
@@ -348,7 +360,7 @@ function ProfileDashboard({profile,select,pwa}:{profile:ProfileId,select:(id:Pro
     cancel();select(next);window.scrollTo({top:0,behavior:"instant"});
    }
   }}>
-  <option value="primary">Primary</option><option value="secondary">Secondary</option>
+  <option value="primary">{labels.primary}</option><option value="secondary">{labels.secondary}</option>
  </select><button className="iconbtn" aria-label="Refresh" onClick={load}><RefreshCw size={20}/></button></header>
  <section className="intro"><h1>{tab==="Today"?(date===today()?"Your day.":"Your daily overview."):tab==="Progress"?"Your progress.":tab==="Plan"?"Your planner.":"Your data."}</h1></section><DateRail date={date} onDate={setDate}/>
  {error&&<div className="notice">{error}</div>}{busy&&<section className="panel">Refreshing records…</section>}

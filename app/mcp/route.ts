@@ -29,7 +29,7 @@ function object(value:unknown):value is Record<string,unknown>{
 // Only exact, application-defined validation messages are safe to return.
 // Never stringify an unexpected exception or echo arbitrary suffixes.
 const publicErrors=new Set([
- "Invalid profile","Profile mismatch",
+ "Invalid profile","Profile mismatch","Invalid display name",
  "Calendar occurrence already scheduled. Query and reuse the existing record ID.",
  "Invalid status","Use HH:mm for startTime and endTime","portionFraction must be greater than zero and at most one",
  "workoutIds must contain nonblank IDs","Invalid reps","Invalid load or machine level","Invalid sets","Invalid exercise details",

@@ -23,11 +23,28 @@ export async function listRecords(from?:string,to?:string,kind?:string,profile?:
  const q="SELECT * FROM "+tableFor(profile)+(filters.length?" WHERE "+filters.join(" AND "):"")+" ORDER BY date DESC, updated DESC";
  const res=await db().prepare(q).bind(...vals).all();return res.results.map(row=>profile===undefined?readRow(row):{...readRow(row),profileId:profile});
 }
+const labelId="profile-display-name";
+function displayName(value:unknown){
+ if(typeof value!=="string"||value.length>32||!/^[\p{L}\p{N}][\p{L}\p{N}\p{M} .’'-]*$/u.test(value))return;
+ const name=value.trim();
+ if(!/^(primary|secondary)$/i.test(name))return name;
+}
+export async function profileLabels(){
+ // One indexed read per table in one statement. Never return details or other records.
+ const select=(table:"records"|"secondary_records")=>
+  "(SELECT CASE WHEN json_valid(details) THEN json_extract(details,'$.displayName') END FROM "+table+" WHERE id=? AND kind='profile')";
+ const row=await db().prepare("SELECT "+select("records")+" AS firstName,"+select("secondary_records")+" AS secondName")
+  .bind(labelId,labelId).first<{firstName:unknown,secondName:unknown}>();
+ const primary=displayName(row?.firstName)??"Primary",secondary=displayName(row?.secondName)??"Secondary";
+ return primary.localeCompare(secondary,"en",{sensitivity:"base"})===0
+  ?{primary:"Primary",secondary:"Secondary"}:{primary,secondary};
+}
 export function validate(o:any):RecordItem{
  if(!o||!kinds.includes(o.kind)||typeof o.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(o.date)||!Number.isFinite(Date.parse(o.date))||new Date(o.date).toISOString().slice(0,10)!==o.date||typeof o.title!=="string"||!o.title.trim()||o.title.length>500)throw Error("Invalid record: date, kind and title required");
  if(o.value!=null&&(typeof o.value!=="number"||!Number.isFinite(o.value)||o.value<0))throw Error("Value must be nonnegative or null");
  const details=o.details??{};if(typeof details!=="object"||Array.isArray(details)||JSON.stringify(details).length>10000)throw Error("Invalid details");
  const id=o.id??crypto.randomUUID();if(typeof id!=="string"||!id||id.length>100)throw Error("Invalid id");
+ if(id===labelId&&(o.kind!=="profile"||!displayName(details.displayName)))throw Error("Invalid display name");
  return {id,date:o.date,kind:o.kind,title:o.title.trim(),value:o.value??null,details,updated:new Date().toISOString()};
 }
 const timestampPattern = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
