@@ -288,10 +288,12 @@ export function TrainingPlans({records,date}:{records:RecordItem[],date:string})
 type ProfileId="primary"|"secondary";
 export function dashboardRefresh(profile:ProfileId,setRecords:(rows:RecordItem[])=>void,setBusy:(busy:boolean)=>void,setError:(error:string)=>void){
  let current:AbortController|undefined;
+ let lastAttempt=-Infinity;
  async function load(){
   current?.abort();
   const request=new AbortController();
   current=request;
+  lastAttempt=Date.now();
   setBusy(true);
   try{
    const response=await fetch("/api/records?profileId="+profile,{cache:"no-store",signal:request.signal});
@@ -306,7 +308,10 @@ export function dashboardRefresh(profile:ProfileId,setRecords:(rows:RecordItem[]
    if(!request.signal.aborted){current=undefined;setBusy(false)}
   }
  }
- return {load,cancel:()=>current?.abort()};
+ function refreshIfStale(){
+  if(!current&&Date.now()-lastAttempt>=30000)return load();
+ }
+ return {load,refreshIfStale,cancel:()=>current?.abort()};
 }
 
 export default function Dashboard(){
@@ -333,13 +338,15 @@ function ProfileDashboard({profile,select,pwa,labels}:{labels:Record<ProfileId,s
  const selectTodayTab=(t:string)=>{setTodayTab(t);window.scrollTo({top:0,behavior:"instant"})};
  const selectTab=(t:string)=>{setTab(t);window.scrollTo({top:0,behavior:"instant"})};
  const [records,setRecords]=useState<RecordItem[]>([]),[date,setDate]=useState(today),[tab,setTab]=useState("Today"),[range,setRange]=useState(7),[busy,setBusy]=useState(true),[error,setError]=useState("");
- const {load,cancel}=useMemo(()=>dashboardRefresh(profile,setRecords,setBusy,setError),[profile]);
+ const {load,cancel,refreshIfStale}=useMemo(()=>dashboardRefresh(profile,setRecords,setBusy,setError),[profile]);
  useEffect(()=>{
   load();
-  const listener=()=>{if(document.visibilityState==="visible")load()};
+  const listener=()=>{if(document.visibilityState==="visible")refreshIfStale()};
   document.addEventListener("visibilitychange",listener);
-  return ()=>{document.removeEventListener("visibilitychange",listener);cancel()};
- },[load,cancel]);
+  window.addEventListener("focus",listener);
+  return ()=>{window.removeEventListener("focus",listener);document.removeEventListener("visibilitychange",listener);cancel()};
+ },[load,cancel,refreshIfStale]);
+ useEffect(()=>{void refreshIfStale()},[tab,todayTab,refreshIfStale]);
  useEffect(()=>{const d=plannerDate(window.location.search);if(d){setDate(d);setTab("Today");setTodayTab("Timeline")}},[]);
  const day=records.filter(r=>r.date===date),meals=day.filter(r=>r.kind==="meal").sort(sortByTime),workouts=day.filter(r=>r.kind==="workout"),plans=day.filter(visiblePlan),mealPlans=day.filter(r=>isMeal(r)&&!r.details.superseded&&r.details.status!=="cancelled").sort(sortByTime),weights=day.filter(r=>r.kind==="weight"),steps=day.filter(r=>r.kind==="steps");
  const openDay=(d:string)=>{setDate(d);setTodayTab("Timeline");selectTab("Today")};

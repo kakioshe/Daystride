@@ -68,3 +68,15 @@ test("day, week and month label measured evening fallback once per date",()=>{
   assert.equal(measuredWeight([{...evening,details:{...evening.details,estimated:true}},weight(80,"unspecified")],date),null);
  }
 });
+
+test("period-only readings respect morning priority and conflicting tags are skipped",()=>{
+ const am={...weight(70),details:{period:"morning"}};
+ const pm={...weight(72),details:{period:"evening"}};
+ assert.equal(measuredWeight([pm,am],date),70);
+ for(const field of ["time","measurementType","timeOfDay"]){
+  const conflict={...am,details:{period:"morning",[field]:"evening"}};
+  assert.equal(measuredWeight([conflict],date),null);
+  assert.equal(measuredWeight([conflict,pm],date),72);
+ }
+ assert.equal(measuredWeight([{...am,details:{period:"AM"}}],date),null);
+});

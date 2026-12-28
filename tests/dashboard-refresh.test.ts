@@ -52,3 +52,23 @@ test("profile switches cancel pending data and reject wrong envelopes and rows",
  assert.deepEqual(seen,["secondary"]);
  assert.equal(errors.filter(Boolean).length,2);
 });
+
+test("focus and tab bursts share one stale refresh per profile",async t=>{
+ let now=1000,calls=0;
+ t.mock.method(Date,"now",()=>now);
+ t.mock.method(globalThis,"fetch",async()=>{
+  calls++;
+  return Response.json({profileId:"primary",records:[]});
+ });
+ const r=dashboardRefresh("primary",()=>{},()=>{},()=>{});
+ await r.load();
+ now+=29999;
+ await r.refreshIfStale();
+ assert.equal(calls,1);
+ now++;
+ const pending=r.refreshIfStale();
+ now+=31000;
+ await r.refreshIfStale();
+ await pending;
+ assert.equal(calls,2);
+});

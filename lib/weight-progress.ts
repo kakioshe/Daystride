@@ -7,7 +7,7 @@ export function dailyWeight(records:RecordItem[],date:string){
   if(kind!=="weight"||day!==date||d.estimated||d.superseded||
    ["cancelled","superseded","planned","estimated"].includes(d.status)||
    typeof value!=="number"||!Number.isFinite(value)||value<=0)continue;
-  const tags=[d.timeOfDay,d.measurementType,d.time].map(v=>typeof v==="string"?v.trim().toLowerCase():"");
+  const tags=[d.timeOfDay,d.measurementType,d.time,d.period].map(v=>typeof v==="string"?v.trim().toLowerCase():"");
   if(tags.some(v=>["night","afternoon","estimated"].includes(v)))continue;
   const am=tags.includes("morning"),pm=tags.includes("evening");
   if(am===pm)continue;

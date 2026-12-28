@@ -300,3 +300,28 @@ test("owner-only selector labels use the guarded record in each profile",async()
  await save("secondary","group a");
  assert.deepEqual(await (await read()).json(),fallback);
 });
+
+test("weight writes keep original timestamps and daily selections isolated across profiles",async()=>{
+ const {dailyWeight,weightSeries}=await import("../lib/weight-progress.ts");
+ const date="2028-03-01";
+ for(const [profileId,period,value] of [["primary"," Morning ",71],["secondary","evening",82]]){
+  const stamp=profileId==="primary"?"2028-02-29T21:00:00Z":"2028-03-01T09:00:00Z";
+  const save=details=>call("upsert_fitness_record",{profileId,expectedProfileId:profileId,id:"weight-fixture",kind:"weight",title:"Fixture",date,value,details});
+  assert.ok(!(await save({period,loggedAt:stamp,loggedAtSource:"reported"})).isError);
+  assert.ok(!(await save({period})).isError);
+  assert.ok((await save({period,loggedAt:"invalid"})).isError);
+  const response=await GET(new Request("https://example.test/api/records?profileId="+profileId,{headers:{"oai-authenticated-user-id":"fixture"}}));
+  const rows=(await response.json()).records.filter(r=>r.id==="weight-fixture");
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].details.loggedAt,stamp);
+  assert.equal(rows[0].details.loggedAtSource,"reported");
+  const card=dailyWeight(rows,date);
+  assert.deepEqual(card,{weight:value,eveningFallback:profileId==="secondary"});
+  for(const range of [1,7,30]){
+   const point=weightSeries(rows,date,range).at(-1);
+   assert.equal(point.weight,card.weight);
+   assert.equal(point.average,value);
+   assert.equal(point.eveningFallback,card.eveningFallback);
+  }
+ }
+});

@@ -48,7 +48,7 @@ export function validate(o:any):RecordItem{
  return {id,date:o.date,kind:o.kind,title:o.title.trim(),value:o.value??null,details,updated:new Date().toISOString()};
 }
 const timestampPattern = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
-function validMealStamp(value:unknown){
+function validRecordStamp(value:unknown){
  if(typeof value!=="string")return false;
  const match=timestampPattern.exec(value);
  return !!match&&Number.isFinite(Date.parse(value))&&new Date(match[1]).toISOString().slice(0,10)===match[1];
@@ -111,14 +111,16 @@ export async function saveRecord(input:any,profile?:unknown){
  const table=tableFor(profile);
  const r=validate(input);
  validateDetails(r);
- if(r.kind==="meal"){
+ if(r.kind==="meal"||r.kind==="weight"){
   const old=await db().prepare(`SELECT kind,details FROM ${table} WHERE id=?`).bind(r.id).first<{kind:string,details:string}>();
-  const previous=old?.kind==="meal"?JSON.parse(old.details||"{}"):null;
+  const previous=old?.kind===r.kind?JSON.parse(old.details||"{}"):null;
   const stamp=r.details.loggedAt;
-  if(stamp!=null&&stamp!==previous?.loggedAt&&!validMealStamp(stamp))
+  if(stamp!=null&&stamp!==previous?.loggedAt&&!validRecordStamp(stamp))
    throw Error("loggedAt must be a valid ISO timestamp with a timezone");
   if(previous?.loggedAt&&!r.details.loggedAt){r.details={...r.details,loggedAt:previous.loggedAt,loggedAtSource:previous.loggedAtSource}}
-  else if(!old&&!r.details.loggedAt){r.details={...r.details,loggedAt:r.updated,loggedAtSource:"database first save"}}
+  else if(r.kind==="weight"&&previous?.loggedAt&&stamp===previous.loggedAt&&r.details.loggedAtSource==null)
+   r.details.loggedAtSource=previous.loggedAtSource;
+  else if(r.kind==="meal"&&!old&&!r.details.loggedAt){r.details={...r.details,loggedAt:r.updated,loggedAtSource:"database first save"}}
  }
  const d=r.details,event=d.calendarEventId??d.eventId;
  const identifier=(v:unknown)=>typeof v==="string"&&!!v.trim();
@@ -156,7 +158,7 @@ export async function restoreRecords(items:any[],profile?:unknown){
   if(typeof item?.id!=="string"||!item.id.trim())throw Error("Backup record "+(index+1)+" requires a nonblank ID");
   checkRow(item,profile);
   const row=validate(item);
-  if(item.updated!=null&&!validMealStamp(item.updated))
+  if(item.updated!=null&&!validRecordStamp(item.updated))
    throw Error("Backup record "+(index+1)+" requires a valid updated timestamp with timezone");
   return {...row,updated:item.updated??null};
  });
