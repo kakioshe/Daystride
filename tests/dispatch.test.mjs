@@ -24,6 +24,11 @@ test("dispatch claims once across Brisbane midnight, retries and late creation",
  new Function("module","require","Date","fetch",code)(mod,id=>id==="cloudflare:workers"?{env:{DB}}:id==="./reminder-policy"?policy:{},Clock,()=>assert.fail("network"));
  const {dispatch}=mod.exports;
  const insert=(id,startTime)=>db.prepare("INSERT INTO records VALUES(?,'plan','2026-12-23',?)").run(id,JSON.stringify({startTime,category:"meal",status:"planned"}));
+ db.exec(readFileSync("drizzle/0003_secondary_records.sql","utf8"));
+ const payload=JSON.stringify({startTime:"00:05",category:"meal",status:"planned"});
+ for(const id of ["edge","secondary-only"])
+  db.prepare("INSERT INTO secondary_records(id,kind,date,title,updated,details) VALUES(?,'plan','2026-12-23','Fixture','fixture',?)").run(id,payload);
+ db.prepare("INSERT INTO records VALUES('wrong','plan','2026-12-23',?)").run(JSON.stringify({...JSON.parse(payload),profileId:"secondary"}));
  insert("early","00:11");
  assert.equal((await dispatch()).accepted,0);
  assert.ok((await mod.exports.getHealth()).lastSuccess);

@@ -8,7 +8,7 @@ for(const staleFirst of [true,false])test("Dashboard ignores superseded refresh 
   requests.push({signal:options.signal!,finish});
  }));
  const seen:string[]=[],busy:boolean[]=[],errors:string[]=[];
- const refresh=dashboardRefresh(rows=>seen.push(rows[0].id),v=>busy.push(v),e=>errors.push(e));
+ const refresh=dashboardRefresh("primary",rows=>seen.push(rows[0].id),v=>busy.push(v),e=>errors.push(e));
  const first=refresh.load(),second=refresh.load();
  assert.equal(requests[0].signal.aborted,true);
  if(staleFirst){
@@ -16,10 +16,10 @@ for(const staleFirst of [true,false])test("Dashboard ignores superseded refresh 
   await first;
   assert.equal(busy.at(-1),true);
  }
- requests[1].finish(Response.json({records:[{id:"new"}]}));
+ requests[1].finish(Response.json({profileId:"primary",records:[{profileId:"primary",id:"new"}]}));
  await second;
  if(!staleFirst){
-  requests[0].finish(Response.json({records:[{id:"old"}]}));
+  requests[0].finish(Response.json({profileId:"primary",records:[{profileId:"primary",id:"old"}]}));
   await first;
  }
  assert.deepEqual(seen,["new"]);
@@ -27,7 +27,28 @@ for(const staleFirst of [true,false])test("Dashboard ignores superseded refresh 
  assert.deepEqual(busy,[true,true,false]);
  const last=refresh.load();
  refresh.cancel();
- requests[2].finish(Response.json({records:[{id:"late"}]}));
+ requests[2].finish(Response.json({profileId:"primary",records:[{profileId:"primary",id:"late"}]}));
  await last;
  assert.deepEqual(seen,["new"]);
+});
+
+test("profile switches cancel pending data and reject wrong envelopes and rows",async t=>{
+ const pending:((r:Response)=>void)[]=[],seen:string[]=[],errors:string[]=[];
+ t.mock.method(globalThis,"fetch",(url:string,opts:RequestInit)=>{
+  assert.equal(opts.cache,"no-store");
+  assert.equal(url,"/api/records?profileId="+(pending.length?"secondary":"primary"));
+  return new Promise<Response>(resolve=>pending.push(resolve));
+ });
+ const make=(id:"primary"|"secondary")=>dashboardRefresh(id,rows=>seen.push(rows[0].title),()=>{},e=>errors.push(e));
+ const a=make("primary"),b=make("secondary");
+ const old=a.load();
+ a.cancel();
+ const data=(profileId:string,row=profileId)=>Response.json({profileId,records:[{id:"shared",title:row,profileId:row}]});
+ const fresh=b.load();pending[1](data("secondary"));await fresh;
+ pending[0](data("primary"));await old;
+ for(const response of [data("primary"),data("secondary","primary")]){
+  const load=b.load();pending.at(-1)!(response);await load;
+ }
+ assert.deepEqual(seen,["secondary"]);
+ assert.equal(errors.filter(Boolean).length,2);
 });

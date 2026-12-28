@@ -3,6 +3,8 @@ import {listRecords,saveRecord,removeRecord,ensureMigration,restoreRecords} from
 import {getPushStatus,updatePrefs} from "../../lib/push-store";
 export const dynamic="force-dynamic";
 const lookup="lookup_exercise_guides";
+const profileId={type:"string",enum:["primary","secondary"],description:"Omitted selects the original profile. For writes repeat the selected profile in expectedProfileId."};
+const writeScope={profileId,expectedProfileId:{type:"string",enum:["primary","secondary"]}};
 const tools=[
  {name:lookup,description:"Check before planning exercises, warm-ups and cooldowns. Supply 1–20 names or canonical exerciseIds in order. Reuse matched exerciseIds. Both fields must agree. Equipment diagrams are not human poses. Never infer a guide for unresolved entries.",
   annotations:{readOnlyHint:true,openWorldHint:false},
@@ -11,12 +13,12 @@ const tools=[
     properties:{name:{type:"string",minLength:1,maxLength:120},exerciseId:{type:"string",minLength:1,maxLength:120}},
     anyOf:[{required:["name"]},{required:["exerciseId"]}]}}
   }}},
-{name:"get_notification_status",description:"Read Daystride notification preferences, device count and scheduler health. Never returns subscription endpoints or private keys.",inputSchema:{type:"object",properties:{}}},
-{name:"set_notification_preferences",description:"Update only provided notification preferences at the user’s request. Every ten minutes the scheduler checks eligible timed plans starting within the next twenty minutes, excluding calendar-linked events. showTitle defaults to false for lock-screen privacy.",inputSchema:{type:"object",properties:{enabled:{type:"boolean"},showTitle:{type:"boolean"},categories:{type:"array",items:{type:"string",enum:["event","work","activity","training","meal"]}}}}},
-{name:"query_fitness_records",description:"Retrieve actual logged fitness data by optional inclusive Brisbane date range and record kind. Missing values are unknown; do not invent them.",inputSchema:{type:"object",properties:{from:{type:"string"},to:{type:"string"},kind:{type:"string",enum:["weight","steps","meal","workout","plan","note","profile"]}}}},
-{name:"upsert_fitness_record",description:"Create or edit a user-reported record in the private fitness hub. For training plans check lookup_exercise_guides first and reuse matched exerciseIds. Reuse id for edits. Use null for missing numeric amounts; value is kg for weight, daily total for steps, estimated kcal for meal, minutes for workout. Details can contain proteinG, muscles, sets, reps, kg, status, time, estimated, notes, source. For plans use category (event, work, activity, training, training_goal, meal), startTime/endTime (local HH:mm or null), allDay, status (scheduled, planned, suggested, completed, cancelled), calendarId; workoutIds array for grouped completed training sessions so timeline does not double count. For actual records use startTime and timeApproximate when known. For meals, pass details.loggedAt as the ISO 8601 timestamp (with timezone) of the user report when available; first-save time is automatically recorded otherwise and preserved across edits. Distinguish consumed time from logged time; never infer a meal time from a record update. Never fabricate missing times or claim planned meals eaten.",inputSchema:{type:"object",properties:{id:{type:"string"},date:{type:"string"},kind:{type:"string",enum:["weight","steps","meal","workout","plan","note","profile"]},title:{type:"string"},value:{type:["number","null"]},details:{type:"object",additionalProperties:true}},required:["date","kind","title"]}},
-{name:"delete_fitness_record",description:"Remove a record by id only when the user requests deletion.",inputSchema:{type:"object",properties:{id:{type:"string"}},required:["id"]}},
-{name:"restore_fitness_backup",description:"Restore a private Daystride JSON backup only when the user explicitly requests restoration. Matching record IDs are replaced.",inputSchema:{type:"object",properties:{records:{type:"array",items:{type:"object",additionalProperties:true}}},required:["records"]}}
+{name:"get_notification_status",description:"Primary profile only. Read Daystride notification preferences, device count and scheduler health. Never returns subscription endpoints or private keys.",inputSchema:{type:"object",properties:{}}},
+{name:"set_notification_preferences",description:"Primary profile only. Update only provided notification preferences at the user’s request. Every ten minutes the scheduler checks eligible timed plans starting within the next twenty minutes, excluding calendar-linked events. showTitle defaults to false for lock-screen privacy.",inputSchema:{type:"object",properties:{enabled:{type:"boolean"},showTitle:{type:"boolean"},categories:{type:"array",items:{type:"string",enum:["event","work","activity","training","meal"]}}}}},
+{name:"query_fitness_records",description:"Retrieve actual logged fitness data by optional inclusive Brisbane date range and record kind. Missing values are unknown; do not invent them.",inputSchema:{type:"object",properties:{profileId,from:{type:"string"},to:{type:"string"},kind:{type:"string",enum:["weight","steps","meal","workout","plan","note","profile"]}}}},
+{name:"upsert_fitness_record",description:"Create or edit a user-reported record in the private fitness hub. For training plans check lookup_exercise_guides first and reuse matched exerciseIds. Reuse id for edits. Use null for missing numeric amounts; value is kg for weight, daily total for steps, estimated kcal for meal, minutes for workout. Details can contain proteinG, muscles, sets, reps, kg, status, time, estimated, notes, source. For plans use category (event, work, activity, training, training_goal, meal), startTime/endTime (local HH:mm or null), allDay, status (scheduled, planned, suggested, completed, cancelled), calendarId; workoutIds array for grouped completed training sessions so timeline does not double count. For actual records use startTime and timeApproximate when known. For meals, pass details.loggedAt as the ISO 8601 timestamp (with timezone) of the user report when available; first-save time is automatically recorded otherwise and preserved across edits. Distinguish consumed time from logged time; never infer a meal time from a record update. Never fabricate missing times or claim planned meals eaten.",inputSchema:{type:"object",properties:{...writeScope,id:{type:"string"},date:{type:"string"},kind:{type:"string",enum:["weight","steps","meal","workout","plan","note","profile"]},title:{type:"string"},value:{type:["number","null"]},details:{type:"object",additionalProperties:true}},required:["date","kind","title"]}},
+{name:"delete_fitness_record",description:"Remove a record by id only when the user requests deletion.",inputSchema:{type:"object",properties:{...writeScope,id:{type:"string"}},required:["id"]}},
+{name:"restore_fitness_backup",description:"Restore a private Daystride JSON backup only when the user explicitly requests restoration. Match the selected profile to the backup and every row. Untagged backups belong to primary only. Matching IDs in that profile are replaced.",inputSchema:{type:"object",properties:{...writeScope,records:{type:"array",items:{type:"object",additionalProperties:true}}},required:["records"]}}
 ];
 function rpcError(id:string|number|null,code:number,message:string){
  return Response.json({jsonrpc:"2.0",id,error:{code,message}},{headers:{"Cache-Control":"no-store"}});
@@ -27,6 +29,7 @@ function object(value:unknown):value is Record<string,unknown>{
 // Only exact, application-defined validation messages are safe to return.
 // Never stringify an unexpected exception or echo arbitrary suffixes.
 const publicErrors=new Set([
+ "Invalid profile","Profile mismatch",
  "Calendar occurrence already scheduled. Query and reuse the existing record ID.",
  "Invalid status","Use HH:mm for startTime and endTime","portionFraction must be greater than zero and at most one",
  "workoutIds must contain nonblank IDs","Invalid reps","Invalid load or machine level","Invalid sets","Invalid exercise details",
@@ -80,8 +83,18 @@ export async function POST(r:Request){
    illustratedWithInstructions:results.filter(r=>r.illustration&&r.instructions).length};
   return ok({content:[{type:"text",text:JSON.stringify({coverage,results})}]});
  }
- await ensureMigration();let data;
- switch(params.name){case "get_notification_status":data=await getPushStatus();break;case "set_notification_preferences":data=await updatePrefs(a);break;case "query_fitness_records":data=await listRecords(a.from,a.to,a.kind);break;case "upsert_fitness_record":data=await saveRecord(a);break;case "delete_fitness_record":data=await removeRecord(a.id);break;case "restore_fitness_backup":data=await restoreRecords(a.records);break;default:throw Error("Unknown tool")}
+ const profile=a.profileId;
+ if(profile!==undefined&&profile!=="primary"&&profile!=="secondary")throw Error("Invalid profile");
+ const mutation=["upsert_fitness_record","delete_fitness_record","restore_fitness_backup"].includes(params.name);
+ if(!mutation&&a.expectedProfileId!==undefined)throw Error("Profile mismatch");
+ if(mutation&&profile!==a.expectedProfileId)throw Error("Profile mismatch");
+ if(!mutation&&params.name!=="query_fitness_records"&&profile!==undefined)throw Error("Invalid profile");
+ if(params.name==="restore_fitness_backup"&&Object.keys(a).some(key=>
+   !["records","profileId","expectedProfileId","version","exportedAt"].includes(key)))
+  throw Error("Invalid profile");
+ if(profile!=="secondary")await ensureMigration();
+ let data;
+ switch(params.name){case "get_notification_status":data=await getPushStatus();break;case "set_notification_preferences":data=await updatePrefs(a);break;case "query_fitness_records":data=await listRecords(a.from,a.to,a.kind,profile);break;case "upsert_fitness_record":data=await saveRecord(a,profile);break;case "delete_fitness_record":data=await removeRecord(a.id,profile);break;case "restore_fitness_backup":data=await restoreRecords(a.records,profile);break;default:throw Error("Unknown tool")}
  return ok({content:[{type:"text",text:JSON.stringify(data)}]});
  }catch(e){return ok({isError:true,content:[{type:"text",text:toolError(e)}]})}}
  return rpcError(id,-32601,"Method not found");

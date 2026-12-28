@@ -5,14 +5,14 @@ type Status={configured:boolean;publicKey:string|null;devices:number;preferences
 const decode=(key:string)=>Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(key.length/4)*4,"=")),c=>c.charCodeAt(0));
 const displayTime=(v?:string)=>v?new Date(v).toLocaleString("en-AU",{timeZone:"Australia/Brisbane",dateStyle:"medium",timeStyle:"short"}):"Not yet";
 async function request(action:string,data:Record<string,unknown>){
- const res=await fetch("/api/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...data})});
+ const res=await fetch("/api/push?profileId=primary",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...data,profileId:"primary",expectedProfileId:"primary"})});
  const value=await res.json() as {error?:string;status?:string};if(!res.ok)throw Error(value.error??"Notification request failed");return value;
 }
 export function PushPanel({apple,installed}:{apple:boolean;installed:boolean}){
  const [status,setStatus]=useState<Status|null>(null),[subscribed,setSubscribed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[available,setAvailable]=useState(false);
  const load=async()=>{
   try{
-   const r=await fetch("/api/push",{cache:"no-store"});if(r.ok)setStatus(await r.json());
+   const r=await fetch("/api/push?profileId=primary",{cache:"no-store"});if(r.ok)setStatus(await r.json());
    if("serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window){
     setAvailable(true);
     const reg=await navigator.serviceWorker.getRegistration("/");
@@ -52,7 +52,7 @@ export function PushPanel({apple,installed}:{apple:boolean;installed:boolean}){
   finally{setBusy(false)}
  }
  const running=Boolean(status?.health.lastSuccess&&Date.now()-Date.parse(status.health.lastSuccess)<15*60000);
- return <section className="panel notification-panel"><h2>Notifications</h2>
+ return <section className="panel notification-panel"><h2>Primary notifications</h2>
   <p className="muted">{!status?"Checking notification service…":!status.configured?"Notification backend not yet configured.":!status.preferences.enabled?"Reminders paused through ChatGPT.":running?"Scheduler active · checks every 10 minutes · up to 20 minutes ahead": "Waiting for scheduler · 20-minute lookahead"}</p>
   {apple&&!installed?<p className="muted">Install Daystride on your home screen, then open it to enable notifications.</p>:!available?<p className="muted">Push notifications are unavailable in this browser.</p>:status?.configured&&<>
    <NotificationActions subscribed={subscribed} busy={busy} act={act}/>

@@ -45,11 +45,11 @@ export function useDaystridePwa() {
   return {installed, apple, supported, canPrompt: Boolean(prompt), install};
 }
 
-export function InstallPanel({pwa}: {pwa: ReturnType<typeof useDaystridePwa>}) {
+export function InstallPanel({pwa,showPush}: {showPush:boolean,pwa: ReturnType<typeof useDaystridePwa>}) {
   return <><section className="panel"><h2>Daystride app</h2>
     {pwa.installed ? <p className="muted">Running as a home screen app.</p> :
       pwa.canPrompt ? <button type="button" className="primary" onClick={pwa.install}><Download size={18}/> Install Daystride</button> :
       <p className="muted">{pwa.apple ? "In Safari, tap Share, then Add to Home Screen." : "In your browser menu, choose Install app or Add to Home screen."}</p>}
     {pwa.supported === false && <p className="muted" role="status">App service worker unavailable in this browser. Open Daystride directly in Safari or Chrome.</p>}
-  </section><PushPanel apple={pwa.apple} installed={pwa.installed}/></>;
+  </section>{showPush?<PushPanel apple={pwa.apple} installed={pwa.installed}/>:<p className="muted">Notifications are unavailable for Secondary. Registered devices still receive Primary reminders.</p>}</>;
 }

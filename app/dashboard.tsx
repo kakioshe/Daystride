@@ -285,7 +285,8 @@ export function TrainingPlans({records,date}:{records:RecordItem[],date:string})
  return planned.length?<section className="panel"><h2>Planned workouts</h2>{planned.map(plan=><PlannedWorkout key={plan.id} plan={plan} time={timeOf(plan)?timeLabel(plan):""}/>)}<Technique plans={planned}/></section>:null;
 }
 
-export function dashboardRefresh(setRecords:(rows:RecordItem[])=>void,setBusy:(busy:boolean)=>void,setError:(error:string)=>void){
+type ProfileId="primary"|"secondary";
+export function dashboardRefresh(profile:ProfileId,setRecords:(rows:RecordItem[])=>void,setBusy:(busy:boolean)=>void,setError:(error:string)=>void){
  let current:AbortController|undefined;
  async function load(){
   current?.abort();
@@ -293,9 +294,11 @@ export function dashboardRefresh(setRecords:(rows:RecordItem[])=>void,setBusy:(b
   current=request;
   setBusy(true);
   try{
-   const response=await fetch("/api/records",{cache:"no-store",signal:request.signal});
-   const body=await response.json() as {records:RecordItem[],error?:string};
+   const response=await fetch("/api/records?profileId="+profile,{cache:"no-store",signal:request.signal});
+   const body=await response.json() as {profileId?:string,records:(RecordItem & {profileId:string})[],error?:string};
    if(!response.ok)throw Error(body.error);
+   if(body.profileId!==profile||!Array.isArray(body.records)||body.records.some(row=>row?.profileId!==profile))
+    throw Error("Profile mismatch. Refresh to try again.");
    if(!request.signal.aborted){setRecords(body.records);setError("")}
   }catch(e){
    if(!request.signal.aborted)setError(String(e));
@@ -308,11 +311,17 @@ export function dashboardRefresh(setRecords:(rows:RecordItem[])=>void,setBusy:(b
 
 export default function Dashboard(){
  const pwa=useDaystridePwa();
+ const [profile,setProfile]=useState<ProfileId>("primary");
+ // Remount the entire record consumer tree, including charts and open details.
+ return <ProfileDashboard key={profile} profile={profile} pwa={pwa} select={setProfile}/>;
+}
+
+function ProfileDashboard({profile,select,pwa}:{profile:ProfileId,select:(id:ProfileId)=>void,pwa:ReturnType<typeof useDaystridePwa>}){
  const [todayTab,setTodayTab]=useState("Overview");
  const selectTodayTab=(t:string)=>{setTodayTab(t);window.scrollTo({top:0,behavior:"instant"})};
  const selectTab=(t:string)=>{setTab(t);window.scrollTo({top:0,behavior:"instant"})};
  const [records,setRecords]=useState<RecordItem[]>([]),[date,setDate]=useState(today),[tab,setTab]=useState("Today"),[range,setRange]=useState(7),[busy,setBusy]=useState(true),[error,setError]=useState("");
- const {load,cancel}=useMemo(()=>dashboardRefresh(setRecords,setBusy,setError),[]);
+ const {load,cancel}=useMemo(()=>dashboardRefresh(profile,setRecords,setBusy,setError),[profile]);
  useEffect(()=>{
   load();
   const listener=()=>{if(document.visibilityState==="visible")load()};
@@ -325,13 +334,22 @@ export default function Dashboard(){
  const {weight:latestWeight,eveningFallback}=dailyWeight(weights,date),mealTotal=meals.reduce((a,r)=>a+(r.value??0),0),protein=meals.reduce((a,r)=>a+Number(r.details.proteinG??0),0),step=steps.find(r=>!r.details.partial)??steps[0],goal=trainingGoal(day,date);
  const period=records.filter(r=>r.date>=shift(date,-range+1)&&r.date<=date);
  const chart=useMemo(()=>weightSeries(records,date,range).map(({date:d,...weights})=>{const rs=records.filter(r=>r.date===d),nutrition=dailyNutrition(rs),s=rs.find(r=>r.kind==="steps"&&!r.details.partial)??rs.find(r=>r.kind==="steps");return {day:d.slice(5),...weights,steps:s?.value??null,nutrition,calories:nutrition.energy.sum,workouts:rs.filter(r=>r.kind==="workout").length}}),[records,date,range]);
- const exportData=()=>{const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),records},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="daystride-backup.json";a.click();URL.revokeObjectURL(url)};
+ const exportData=()=>{const blob=new Blob([JSON.stringify({version:1,profileId:profile,exportedAt:new Date().toISOString(),records},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="daystride-"+profile+"-backup.json";a.click();URL.revokeObjectURL(url)};
  const list=(rows:RecordItem[],empty:string)=><RecordList rows={rows} empty={empty} full={tab==="Data"}/>;
  const chartBox=(title:string,key:string,color:string,kind:"line"|"bar")=><section className="panel"><h3>{title}</h3><div className="chart">{chart.some((x:any)=>x[key]!==null||(key==="weight"&&x.average!==null))?<ResponsiveContainer width="100%" height={190}>{kind==="line"?<LineChart data={chart}><CartesianGrid vertical={false} stroke="#e7ece8"/><XAxis dataKey="day" tick={{fontSize:12}} minTickGap={20}/><YAxis domain={["auto","auto"]} width={43} tick={{fontSize:12}}/><Tooltip formatter={(value,name,item)=>[value+" kg",name==="7-day avg"?"Avg · "+item.payload.measuredDays+"/7 days · "+item.payload.eveningDays+" evening":item.payload.eveningFallback?"Evening fallback":"Morning"]}/>
  <Line dataKey="average" name="7-day avg" stroke="#79449b" strokeDasharray="5 4" strokeWidth={2} dot={{r:2}} connectNulls={false}/>
  <Line dataKey={key} name="Measured" stroke={color} strokeWidth={3} dot={{r:4}} connectNulls={false}/></LineChart>:<BarChart data={chart}><CartesianGrid vertical={false} stroke="#e7ece8"/><XAxis dataKey="day" tick={{fontSize:12}} minTickGap={20}/><YAxis width={42} tick={{fontSize:12}}/>{key==="calories"?<Tooltip formatter={(value,_name,item)=>[value+" kcal",item.payload.nutrition.energy.partial?"Partial estimate":"Logged estimate"]}/>:<Tooltip/>}<Bar dataKey={key} fill={color} radius={[4,4,0,0]}/></BarChart>}</ResponsiveContainer>:<p className="empty">{key==="calories"?"No energy logged.":"No records for this period."}</p>}</div>{key==="calories"&&<NutritionCoverage days={chart.map(d=>d.nutrition)}/>}</section>;
  const coveredIds=new Set(plans.filter(r=>r.details.status==="completed").flatMap(r=>Array.isArray(r.details.workoutIds)?r.details.workoutIds:[]));const timelineRows=[...plans,...meals,...workouts.filter(r=>!coveredIds.has(r.id)).map(r=>({...r,details:{...r.details,status:"completed",category:"training"}}))];const scheduleTitle=date===today()?"Today's timeline":date<today()?"Daily timeline · past":"Daily plan";
- return <main><header className="top"><div className="brand"><img className="brandmark" src="/favicon.svg" alt="Daystride logo"/><span>Day<span className="accent">stride</span></span></div><button className="iconbtn" aria-label="Refresh" onClick={load}><RefreshCw size={20}/></button></header>
+ return <main><header className="top"><div className="brand"><img className="brandmark" src="/favicon.svg" alt="Daystride logo"/><span>Day<span className="accent">stride</span></span></div>
+ <select aria-label="Active profile" value={profile} style={{minHeight:44,fontSize:16,maxWidth:"40%",borderRadius:10,background:"#edf5ef",color:"#174e48",border:"1px solid #bdd4c8",paddingInline:6}}
+  onChange={e=>{
+   const next=e.currentTarget.value;
+   if((next==="primary"||next==="secondary")&&next!==profile){
+    cancel();select(next);window.scrollTo({top:0,behavior:"instant"});
+   }
+  }}>
+  <option value="primary">Primary</option><option value="secondary">Secondary</option>
+ </select><button className="iconbtn" aria-label="Refresh" onClick={load}><RefreshCw size={20}/></button></header>
  <section className="intro"><h1>{tab==="Today"?(date===today()?"Your day.":"Your daily overview."):tab==="Progress"?"Your progress.":tab==="Plan"?"Your planner.":"Your data."}</h1></section><DateRail date={date} onDate={setDate}/>
  {error&&<div className="notice">{error}</div>}{busy&&<section className="panel">Refreshing records…</section>}
  {tab==="Today"&&<><div className="today-tabs" role="tablist" aria-label="Daily sections">{[["Overview",LayoutGrid],["Timeline",Clock3],["Training",Dumbbell],["Food",Utensils]].map(([t,I]:any)=><button type="button" role="tab" title={t} aria-label={t} aria-selected={todayTab===t} aria-controls="today-section" id={"daily-tab-"+t} className={todayTab===t?"active":""} key={t} onClick={()=>selectTodayTab(t)}><I size={23} aria-hidden="true"/></button>)}</div><div id="today-section" role="tabpanel" aria-labelledby={"daily-tab-"+todayTab}>
@@ -344,7 +362,7 @@ export default function Dashboard(){
  {tab==="Progress"&&<><div className="seg">{[1,7,30].map(n=><button className={range===n?"active":""} key={n} onClick={()=>setRange(n)}>{n===1?"Day":n===7?"Week":"Month"}</button>)}</div><div className="summary"><div><strong>{period.filter(r=>r.kind==="workout").length}</strong><small>Activities</small></div><div><strong>{chart.filter(d=>d.steps!=null).length}</strong><small>Step logs</small></div><div><strong>{chart.filter(d=>d.weight!=null).length}</strong><small>Days weighed</small></div></div>{chartBox("Weight (kg)","weight","#236a56","line")}<p className="footnote">Morning preferred, evening if missing. Dashed line shows the 7-day average.
  {chart[range-1].average!==null&&<strong> {chart[range-1].average} kg · {chart[range-1].measuredDays}/7 days measured · {chart[range-1].eveningDays} evening</strong>}</p>{chartBox("Recorded steps","steps","#479e83","bar")}<p className="footnote">May include partial days.</p>{chartBox("Logged calorie estimates (kcal)","calories","#d8a15f","bar")}<ExerciseHistory records={records} end={date}/><section className="panel"><h2>Muscle coverage</h2><MuscleMap date={date} workouts={period.filter(r=>r.kind==="workout")}/><SetPoints workouts={records.filter(r=>r.kind==="workout")} date={date} today={today()}/></section></>}
  {tab==="Plan"&&<Planner date={date} records={records} onSelect={setDate} onOpenDay={openDay}/>}
- {tab==="Data"&&<><InstallPanel pwa={pwa}/><section className="panel"><h2>Chat-managed records</h2><p className="muted">Updated through chat.</p><button className="primary" onClick={exportData}><Download size={18}/> Export all records</button></section><EquipmentInventory records={records}/><section className="panel"><h2>Profile & notes</h2>{list(records.filter(r=>["profile","note"].includes(r.kind)&&r.details.category!=="equipment_inventory"),"No notes.")}</section><section className="panel"><h2>All records</h2><p className="muted">{records.length} records</p>{list(records,"No records.")}</section></>}
+ {tab==="Data"&&<><InstallPanel pwa={pwa} showPush={profile==="primary"}/><section className="panel"><h2>Chat-managed records</h2><p className="muted">Updated through chat.</p><button className="primary" disabled={busy||!!error} onClick={exportData}><Download size={18}/> Export this profile</button></section><EquipmentInventory records={records}/><section className="panel"><h2>Profile & notes</h2>{list(records.filter(r=>["profile","note"].includes(r.kind)&&r.details.category!=="equipment_inventory"),"No notes.")}</section><section className="panel"><h2>All records</h2><p className="muted">{records.length} records</p>{list(records,"No records.")}</section></>}
  <div className="bottomdock"><nav className="bottomnav" aria-label="Main navigation">{[[House,"Today"],[ChartNoAxesCombined,"Progress"],[ClipboardList,"Plan"],[Database,"Data"]].map(([I,t]:any)=><button className={tab===t?"selected":""} key={t} title={t} aria-label={t} aria-current={tab===t?"page":undefined} onClick={()=>selectTab(t)}><I size={25} aria-hidden="true"/></button>)}</nav></div>
  </main>
 }

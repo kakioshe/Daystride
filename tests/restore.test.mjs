@@ -4,12 +4,14 @@ import {DatabaseSync} from "node:sqlite";
 import {test} from "node:test";
 
 // Load the real MCP route and record store without Cloudflare or network access.
+let pauseSecondary;
 const sql = new DatabaseSync(":memory:");
 sql.exec("CREATE TABLE records(id TEXT PRIMARY KEY,date TEXT,kind TEXT,title TEXT,value REAL,details TEXT,updated TEXT)");
 globalThis.fixtureDB = {
   prepare: query => ({bind: (...args) => ({
     all: () => ({results:sql.prepare(query).all(...args)}),
-    run: () => sql.prepare(query).run(...args),
+    run: () => pauseSecondary&&query.startsWith("INSERT INTO secondary_records ")
+     ?pauseSecondary.then(()=>sql.prepare(query).run(...args)):sql.prepare(query).run(...args),
     first: () => sql.prepare(query).get(...args)
   })}),
   batch: statements => {
@@ -200,5 +202,79 @@ test("same content with different IDs is valid for meals, sets and weights",asyn
    const result=await call("upsert_fitness_record",{...fixture,id:kind+"-repeat-"+n,kind,value:10,details});
    assert.ok(!result.isError);
   }
+ }
+});
+
+import {readFileSync} from "node:fs";
+test("owner API and MCP isolate identical IDs, backups and stale selections",async()=>{
+ const row={id:"shared-fixture",date:"2028-03-02",kind:"note",title:"First"};
+ const scope={profileId:"secondary",expectedProfileId:"secondary"};
+ const read=async suffix=>GET(new Request("https://example.test/api/records"+suffix,{headers:{"oai-authenticated-user-id":"fixture"}}));
+ const find=async suffix=>(await (await read(suffix)).json()).records.find(r=>r.id===row.id);
+ assert.ok(!(await call("upsert_fitness_record",row)).isError);
+ const before=await find("");
+ sql.exec(readFileSync(new URL("../drizzle/0003_secondary_records.sql",import.meta.url),"utf8"));
+ assert.equal(await find("?profileId=secondary"),undefined);
+ assert.equal((await read("?profileId=invalid")).status,400);
+ assert.equal((await read("?profileId=secondary&profileId=primary")).status,400);
+ assert.equal((await GET(new Request("https://example.test/api/records?profileId=secondary"))).status,401);
+ for(const profileId of ["other",null,"",false])
+  assert.ok((await call("upsert_fitness_record",{...row,profileId,expectedProfileId:profileId})).isError);
+ assert.ok((await call("upsert_fitness_record",{...row,...scope,details:{profileId:"primary"}})).isError);
+ let release;
+ pauseSecondary=new Promise(resolve=>{release=resolve});
+ const pending=call("upsert_fitness_record",{...row,...scope,title:"Second"});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(await find(""),before);
+ assert.equal(await find("?profileId=secondary"),undefined);
+ release();
+ assert.ok(!(await pending).isError);
+ pauseSecondary=undefined;
+ const second=await find("?profileId=secondary");
+ assert.equal(second.title,"Second");
+ assert.equal(second.profileId,"secondary");
+ const query=await call("query_fitness_records",{profileId:"secondary"});
+ assert.deepEqual(JSON.parse(query.content[0].text),[second]);
+ assert.ok((await restore([second])).isError);
+ assert.ok((await call("restore_fitness_backup",{...scope,records:[before]})).isError);
+ assert.ok(!(await call("restore_fitness_backup",{...scope,records:[{...second,title:"Restored"}]})).isError);
+ for(const expectedProfileId of ["primary",undefined])
+  assert.ok((await call("delete_fitness_record",{...scope,id:row.id,expectedProfileId})).isError);
+ assert.equal((await find("?profileId=secondary")).title,"Restored");
+ assert.ok(!(await call("delete_fitness_record",{...scope,id:row.id})).isError);
+ assert.equal(await find("?profileId=secondary"),undefined);
+ assert.deepEqual(await find(""),before);
+});
+
+test("scoped export round trip rejects mixed, shared and stale backups before any write",async()=>{
+ const tool="restore_fitness_backup";
+ const scope={profileId:"secondary",expectedProfileId:"secondary"};
+ const legacy={id:"inventory-fixture",date:"2028-03-02",kind:"profile",title:"Original",details:{category:"equipment_inventory"}};
+ assert.ok(!(await restore([legacy])).isError);
+ const second={...legacy,profileId:"secondary",title:"Other"};
+ assert.ok(!(await call(tool,{...scope,records:[second]})).isError);
+ const read=async profileId=>{
+  const res=await GET(new Request("https://example.test/api/records?profileId="+profileId,{headers:{"oai-authenticated-user-id":"fixture"}}));
+  return res.json();
+ };
+ const backup={version:1,exportedAt:"2028-03-03T00:00:00Z",...await read("secondary")};
+ assert.equal(backup.profileId,"secondary");
+ const changed={...second,title:"Changed"};
+ for(const invalid of [
+  {records:[changed,legacy]}, {records:[changed,{...legacy,id:"foreign",profileId:"primary"}]},
+  {records:[{...changed,details:{profileId:"primary"}}]}, {records:[{...changed,profileId:"household"}]},
+  {records:[{...changed,expectedProfileId:"primary"}]}, {records:[changed],expectedProfileId:"primary"},
+  {records:[changed],shared:[legacy]}, {records:[changed],profileId:["secondary"]}
+ ]){
+  assert.ok((await call(tool,{...scope,...invalid})).isError);
+  assert.deepEqual((await read("secondary")).records,backup.records);
+ }
+ assert.ok(!(await call(tool,{...scope,records:[changed]})).isError);
+ assert.ok(!(await call(tool,{...backup,expectedProfileId:"secondary"})).isError);
+ assert.deepEqual((await read("secondary")).records,backup.records);
+ assert.equal((await read("primary")).records.find(r=>r.id===legacy.id).title,"Original");
+ for(const name of ["get_notification_status","set_notification_preferences"]){
+  for(const args of [scope,{profileId:"secondary"},{expectedProfileId:"secondary"}])
+   assert.match((await call(name,args)).content[0].text,/Invalid profile|Profile mismatch/);
  }
 });

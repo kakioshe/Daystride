@@ -14,7 +14,7 @@ export function validatePreferences(input: unknown, old: Preferences = DEFAULT_P
 }
 export function reminderFor(record: RecordItem, now: number, prefs: Preferences) {
   const d = record.details;
-  if (!prefs.enabled || record.kind !== "plan" || !["scheduled","planned"].includes(d.status) ||
+  if ((d.profileId!==undefined&&d.profileId!=="primary") || !prefs.enabled || record.kind !== "plan" || !["scheduled","planned"].includes(d.status) ||
       d.allDay || d.superseded || d.calendarId || d.notificationDisabled || !prefs.categories.includes(d.category)) return null;
   if (typeof d.startTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.startTime) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(record.date)) return null;
