@@ -9,6 +9,14 @@ const text=(v:unknown)=>typeof v==="string"?v.trim():"";
 type Metric="kgReps"|"bodyweightReps"|"holdSeconds";
 type Measurement={metric:Metric;value:number}|null;
 
+function uncertainLoad(d:RecordItem["details"]){
+ return /^(lb|lbs|pounds?|level|machine_level)$/i.test(text(d.unit))||
+  (d.loadUnit!=null&&text(d.loadUnit).toLowerCase()!=="kg")||
+  d.plateLoadKg!=null||d.platesKg!=null||d.plateKg!=null||
+  /plate|unknown|unweighed/i.test(text(d.loadBasis))||
+  d.handleWeightKnown===false||d.handleWeightUnknown===true;
+}
+
 // A scalar describes identical sets. Explicit per-set arrays must agree in
 // length. Do not spread a session total over movements or fill partial sets.
 function measure(d:RecordItem["details"],plank:boolean):Measurement{
@@ -29,9 +37,13 @@ function measure(d:RecordItem["details"],plank:boolean):Measurement{
  if(sets!=null){
   if(!Array.isArray(sets)||!sets.length||(d.setDetails!=null&&Array.isArray(d.sets))||
     (count(d.sets)&&d.sets!==sets.length))return null;
+  const ids=sets.map(s=>s?.setId??s?.id).filter(id=>id!=null);
+  if(new Set(ids).size!==ids.length)return null;
   let value=0;
   for(const s of sets){
-   if(!count(s?.reps)||s.completed===false||(s.status!=null&&s.status!=="completed")||s.estimated||s.perSide!=null||s.perHand!=null||
+   if(!count(s?.reps)||uncertainLoad(s)||
+      ["machineId","stationId","station","equipmentId","equipment","location","variant","grip","loadBasis","side"].some(k=>s[k]!=null&&s[k]!==d[k])||
+      s.completed===false||(s.status!=null&&s.status!=="completed")||s.estimated||s.perSide!=null||s.perHand!=null||
       (body?s.kg!=null&&s.kg!==0:!positive(s.kg)))return null;
    value+=s.reps*(body?1:s.kg);
   }
@@ -56,14 +68,14 @@ export function exerciseProgression(records:readonly RecordItem[]){
   const basis=d.perHand===true?"perHand":text(d.loadBasis);
   const pair=g?.requiredEquipmentIds.includes("dumbbell-pair");
   const machine=text(d.machineId);
-  const reason=hasLevels(d)?"machine level · kg unknown":d.perHand===true&&d.loadBasis==="total"?"conflicting load basis":!g?"unknown exercise":d.estimated?"estimated":d.exercises?.length?"session":
+  const reason=hasLevels(d)?"machine level · kg unknown":uncertainLoad(d)?"load not comparable":d.perHand===true&&d.loadBasis==="total"?"conflicting load basis":!g?"unknown exercise":d.estimated?"estimated":d.exercises?.length?"session":
    g.type==="machine"&&!machine?"unknown machine":
    pair&&!["total","perHand"].includes(basis)?"unknown load basis":
    g.id==="bench-supported-dumbbell-row"&&typeof d.perSide!=="boolean"?"unknown side basis":null;
   const m=reason?null:measure(d,g?.id==="forearm-plank");
   const valid=m&&positive(m.value)?m:null;
-  const series=valid?JSON.stringify([g?.id,valid.metric,machine,text(d.equipmentId),text(d.equipment),
-   text(d.location),basis,d.perSide===true,text(d.side)]):null;
+  const series=valid?JSON.stringify([g?.id,valid.metric,machine,text(d.stationId),text(d.station),text(d.equipmentId),text(d.equipment),
+   text(d.location),text(d.variant),text(d.grip),basis,d.perSide===true,text(d.side)]):null;
   return [{id:row.id,date:row.date,time,exerciseId:g?.id??null,series,loadBasis:basis||null,perSide:d.perSide===true,measurement:valid,
    reason:reason??(valid?null:"incomplete sets")}];
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.time.stamp-b.time.stamp);

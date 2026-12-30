@@ -29,3 +29,25 @@ test("unscored and ambiguous entries cannot create comparisons",()=>{
  assert.match(render(row("3","Legacy",{})),/unknown exercise/);
  assert.equal(render({...row("1","Plank",{}),kind:"plan"}),"");
 });
+
+test("matched completed sets show independent changes within the active profile",()=>{
+ const a=row("1","DB goblet squat",sets);
+ const b=row("2","Goblet squat",{sets:[{kg:12,reps:6},{kg:12,reps:6}]});
+ const secondary={...b,profileId:"secondary",details:{...sets,kg:40}};
+ const records=[a,b,b,secondary,{...row("3","Goblet squat",sets),kind:"plan" as const}];
+ const html=render(...records);
+ assert.match(html,/Per set vs previous · Load \+2 kg · Reps -2/);
+ assert.doesNotMatch(html,/40 kg/);
+ const other=renderToStaticMarkup(<ExerciseHistory records={records} profile="secondary" end={b.date}/>);
+ assert.match(other,/40 kg/);
+ assert.doesNotMatch(other,/Per set vs previous|12 kg/);
+});
+test("station, load uncertainty and ambiguous sets suppress per-set changes",()=>{
+ const press=(id:string,d:object)=>row(id,"Leg press",{...sets,machineId:"A",stationId:"left",...d});
+ const a=press("1",{});
+ for(const patch of [{stationId:"right"},{grip:"wide"},{unit:"lb"},{loadUnit:"lb"},{machineLevel:3},{loadBasis:"plates"},
+  {handleWeightKnown:false},{kg:null},{sets:3},{sets:[{kg:10,reps:8},{kg:12,reps:6}]},
+  {sets:[{setId:"a",kg:10,reps:8},{setId:"a",kg:10,reps:8}]}])
+  assert.doesNotMatch(render(a,press("2",patch)),/Per set vs previous/);
+ assert.match(render(a,press("2",{reps:10})),/Load unchanged · Reps \+2/);
+});

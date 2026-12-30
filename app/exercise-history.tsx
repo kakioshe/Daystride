@@ -19,16 +19,35 @@ function summary(point:Point,d:RecordItem["details"]){
  return <>{volume}<br/>{d.sets} sets · {d.kg} kg × {d.reps} reps</>;
 }
 
-export default function ExerciseHistory({records,end}:{records:RecordItem[],end:string}){
+// Only uniform, equally sized entries have a single per-set change.
+function uniform(d:RecordItem["details"]){
+ const sets=Array.isArray(d.sets)?d.sets:d.setDetails;
+ if(!Array.isArray(sets))return {count:d.sets,reps:d.reps,kg:d.kg};
+ const first=sets[0];
+ if(!first||sets.some(s=>s.reps!==first.reps||s.kg!==first.kg))return null;
+ return {count:sets.length,reps:first.reps,kg:first.kg};
+}
+function setChange(current:RecordItem,prior:RecordItem){
+ const a=current.details,b=prior.details;
+ if(current.date===prior.date||(a.sessionId&&a.sessionId===b.sessionId))return null;
+ const now=uniform(a),before=uniform(b);
+ if(!now||!before||now.count!==before.count)return null;
+ const delta=(n:number)=>n===0?"unchanged":(n>0?"+":"")+number.format(n);
+ const load=now.kg-before.kg,reps=now.reps-before.reps;
+ if(load!==0&&number.format(Math.abs(load))==="0")return null;
+ return <p>Per set vs previous · Load {delta(load)}{load!==0?" kg":""} · Reps {delta(reps)}</p>;
+}
+
+export default function ExerciseHistory({records,end,profile="primary"}:{records:(RecordItem & {profileId?:string})[],end:string,profile?:"primary"|"secondary"}){
  const [choice,setChoice]=useState("");
- const actual=records.filter(r=>r.kind==="workout"&&r.date<=end);
+ const actual=records.filter(r=>r.kind==="workout"&&r.date<=end&&(r.profileId??"primary")===profile);
  const source=new Map(actual.map(r=>[r.id,r]));
  const groups=new Map<string,{label:string,points:Point[]}>();
  for(const point of exerciseProgression(actual).reverse()){
   const row=source.get(point.id)!;
   const d=row.details;
   const name=resolveExercise(null,point.exerciseId)?.name??row.title;
-  const scope=[d.machineId,d.stationId,d.station,d.equipmentId,d.equipment,d.location,d.side,
+  const scope=[d.machineId,d.stationId,d.station,d.equipmentId,d.equipment,d.location,d.variant,d.grip,d.side,
    point.loadBasis==="perHand"?"per hand":point.loadBasis,point.perSide?"per side":null,
    point.measurement?units[point.measurement.metric]:point.reason];
   const label=[name,...new Set(scope.filter(v=>typeof v==="string"&&v.trim()))].join(" · ");
@@ -51,6 +70,9 @@ export default function ExerciseHistory({records,end}:{records:RecordItem[],end:
    {keys.map((key,i)=><option key={key} value={i}>{groups.get(key)!.label}</option>)}
   </select>
   <div aria-live="polite" key={selected}>
+   {previous&&latest.measurement?.metric==="kgReps"&&
+    points.filter(p=>p.date===latest.date||p.date===previous.date).length===2&&
+    setChange(source.get(latest.id)!,source.get(previous.id)!)}
    {latest.reason&&points.length>1&&<p>{points.length} unscored entries · most recent date shown</p>}
    {(previous?[latest,previous]:[latest]).map((p,i)=><div className="session-result" key={p.id}>
     <small>{i?"Previous":uncertain?"Order unknown":p.reason?"Unscored":"Latest known"} · {p.date} · {p.time.label}</small>
