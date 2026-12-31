@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 
 const hooks=registerHooks({resolve(name,context,next){
- if(name==="../../lib/technique")return next(name+".ts",context);
+ if(name==="../../lib/technique"||name==="../../lib/daily-steps")return next(name+".ts",context);
  const stub=code=>({shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent(code)});
  if(name==="../../lib/fitness-store")return stub(`
   export const ensureMigration=()=>globalThis.fixtureCalls++,
-   listRecords=()=>[],saveRecord=null,removeRecord=null,restoreRecords=null;
+   listRecords=()=>globalThis.stepFixture??[],saveRecord=null,removeRecord=null,restoreRecords=null;
  `);
  if(name==="../../lib/push-store")return stub("export const getPushStatus=null,updatePrefs=null");
  return next(name,context);
@@ -84,4 +84,35 @@ test("ambiguous variants and conflicts remain unresolved and lookup bounds prece
  for(const bad of [[],[{}],[null],[{name:" "}],[{name:"x".repeat(121)}],Array(21).fill(rows[0])])
   assert.equal((await lookup(bad)).error.code,-32602);
  assert.equal(globalThis.fixtureCalls,0);
+});
+
+test("chat daily steps opt-in scopes profiles and leaves raw queries unchanged",async()=>{
+ const date="2027-01-01";
+ const row={id:"x",date,kind:"steps",value:0,details:{}};
+ globalThis.stepFixture=[row,{...row,profileId:"secondary",value:123}];
+ try{
+  const query=async profileId=>{
+   const response=await request(JSON.stringify({...call,params:{...call.params,arguments:{from:date,to:date,kind:"steps",dailySteps:true,profileId}}}));
+   return JSON.parse((await response.json()).result.content[0].text);
+  };
+  assert.equal((await query("secondary"))[0].value,123);
+  assert.equal((await query("primary"))[0].value,0);
+  globalThis.stepFixture=[row];
+  assert.deepEqual(JSON.parse((await (await request(JSON.stringify(call))).json()).result.content[0].text),[row]);
+ }finally{delete globalThis.stepFixture}
+});
+test("daily chat query uses latest cumulative reading plus only separate extras",async()=>{
+ const date="2027-01-01";
+ const snapshot=(value,time)=>({id:"stable",kind:"steps",date,value,details:{source:"apple-health-day-total",observedAt:date+"T"+time+"+10:00"}});
+ const extra={id:"extra",kind:"steps",date,value:3,details:{stepRole:"extra",nonOverlapping:true,observedAt:"2027-01-01T00:10:00+10:00",source:"manual"}};
+ globalThis.stepFixture=[snapshot(7,"11:00"),snapshot(9,"10:00"),extra,extra];
+ try{
+  const query=JSON.stringify({...call,params:{...call.params,arguments:{from:date,to:date,kind:"steps",dailySteps:true}}});
+  const [summary]=JSON.parse((await (await request(query)).json()).result.content[0].text);
+  assert.equal(summary.value,10);
+  assert.equal(summary.partial,true);
+  assert.equal((await (await request(query,false)).json()).result.isError,true);
+  globalThis.stepFixture=[];
+  assert.equal(JSON.parse((await (await request(query)).json()).result.content[0].text)[0].value,null);
+ }finally{delete globalThis.stepFixture}
 });
